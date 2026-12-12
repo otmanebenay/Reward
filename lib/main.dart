@@ -124,6 +124,27 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(
+            backgroundColor: background,
+            centerTitle: true,
+            title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: account(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final pages = [home(), tasks(), wallet(), account()];
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -322,10 +343,6 @@ class _HomePageState extends State<HomePage> {
           icon: const Icon(Icons.logout), label: const Text('تسجيل الخروج')),
       ],
       const SizedBox(height: 12),
-      const Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: Icon(Icons.cloud_done_outlined, color: Colors.green),
-        title: Text('قاعدة البيانات'),
-        subtitle: Text('تسجيل الحساب متصل بـ Supabase. مزامنة المحفظة لم تُفعّل بعد.'))),
       const Card(color: Colors.white, elevation: 0, child: ListTile(
         leading: Icon(Icons.phone_android, color: purple),
         title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS مؤجل حالياً'))),
