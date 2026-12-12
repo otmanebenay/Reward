@@ -54,6 +54,8 @@ class _HomePageState extends State<HomePage> {
   final postalCodeController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  final newPasswordController = TextEditingController();
+  final confirmNewPasswordController = TextEditingController();
   static const moroccanCities = <String>['الرباط','سلا','تمارة','الدار البيضاء','المحمدية','القنيطرة','فاس','مكناس','طنجة','تطوان','شفشاون','الحسيمة','وجدة','الناظور','بركان','تاوريرت','مراكش','آسفي','الصويرة','أكادير','إنزكان','تارودانت','تيزنيت','ورزازات','العيون','الداخلة','بني ملال','خريبكة','سطات','الجديدة','آسفي','الرشيدية','كلميم','الفقيه بن صالح','تازة','جرسيف','خنيفرة','إفران','سيدي قاسم','سيدي سليمان','اليوسفية','بنجرير','قلعة السراغنة'];
   String? selectedCity;
   DateTime? selectedBirthDate;
@@ -61,6 +63,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<AuthState>? authSubscription;
   bool createAccountMode = true;
   bool authChoiceSelected = false;
+  bool isPasswordRecovery = false;
 
   @override
   void dispose() {
@@ -71,6 +74,8 @@ class _HomePageState extends State<HomePage> {
     postalCodeController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
+    newPasswordController.dispose();
+    confirmNewPasswordController.dispose();
     super.dispose();
   }
 
@@ -79,6 +84,10 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadWallet();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
+        setState(() => isPasswordRecovery = true);
+        return;
+      }
       final user = data.session?.user;
       if (user != null && user.emailConfirmedAt == null) {
         await Supabase.instance.client.auth.signOut();
@@ -147,6 +156,20 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
+    if (isPasswordRecovery) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF4F8FF),
+          body: SafeArea(child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: passwordRecoveryScreen(),
+            ),
+          )),
+        ),
+      );
+    }
     if (user == null) {
       return Directionality(
         textDirection: TextDirection.rtl,
@@ -354,6 +377,86 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => authLoading = false);
     }
   }
+
+  Future<void> requestPasswordReset() async {
+    final email = emailController.text.trim();
+    if (email.isEmpty) {
+      notice('أدخل بريدك الإلكتروني أولاً.');
+      return;
+    }
+    setState(() => authLoading = true);
+    try {
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: authRedirectUrl,
+      );
+      if (mounted) notice('إذا كان البريد مسجلاً، فستصلك رسالة لإعادة تعيين كلمة المرور. تحقق من صندوق الوارد والرسائل غير المرغوب فيها.');
+    } on AuthException catch (e) {
+      if (mounted) notice(e.message);
+    } catch (_) {
+      if (mounted) notice('تعذر إرسال رابط الاستعادة الآن. تحقق من الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => authLoading = false);
+    }
+  }
+
+  Future<void> saveNewPassword() async {
+    final password = newPasswordController.text;
+    if (password.length < 6) {
+      notice('كلمة المرور يجب ألا تقل عن 6 أحرف.');
+      return;
+    }
+    if (password != confirmNewPasswordController.text) {
+      notice('كلمتا المرور غير متطابقتين.');
+      return;
+    }
+    setState(() => authLoading = true);
+    try {
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(password: password),
+      );
+      await Supabase.instance.client.auth.signOut();
+      if (!mounted) return;
+      setState(() {
+        isPasswordRecovery = false;
+        createAccountMode = false;
+        authChoiceSelected = true;
+      });
+      notice('تم تغيير كلمة المرور. يمكنك الآن تسجيل الدخول بها.');
+    } on AuthException catch (e) {
+      if (mounted) notice(e.message);
+    } catch (_) {
+      if (mounted) notice('تعذر تغيير كلمة المرور الآن. حاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => authLoading = false);
+    }
+  }
+
+  Widget passwordRecoveryScreen() => ListView(
+    padding: const EdgeInsets.all(24),
+    shrinkWrap: true,
+    children: [
+      const Icon(Icons.lock_reset_rounded, size: 64, color: brandBlue),
+      const SizedBox(height: 18),
+      const Text('إعادة تعيين كلمة المرور', textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF10243D))),
+      const SizedBox(height: 10),
+      const Text('أدخل كلمة المرور الجديدة لتأمين حسابك.', textAlign: TextAlign.center,
+        style: TextStyle(color: Color(0xFF718096))),
+      const SizedBox(height: 24),
+      TextField(controller: newPasswordController, obscureText: true,
+        decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة', prefixIcon: Icon(Icons.lock_outline))),
+      const SizedBox(height: 14),
+      TextField(controller: confirmNewPasswordController, obscureText: true,
+        decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الجديدة', prefixIcon: Icon(Icons.lock_reset))),
+      const SizedBox(height: 22),
+      FilledButton(
+        onPressed: authLoading ? null : saveNewPassword,
+        child: authLoading ? const CircularProgressIndicator(color: Colors.white)
+          : const Text('حفظ كلمة المرور الجديدة'),
+      ),
+    ],
+  );
 
   Future<void> signOut() async {
     try {
@@ -744,6 +847,15 @@ class _HomePageState extends State<HomePage> {
                     : Text(createAccountMode ? 'إنشاء الحساب' : 'تسجيل الدخول', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
             ),
+            if (!createAccountMode) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: authLoading ? null : requestPasswordReset,
+                  child: const Text('نسيت كلمة المرور؟'),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             TextButton(
               onPressed: authLoading ? null : () => setState(() => createAccountMode = !createAccountMode),
