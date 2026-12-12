@@ -331,6 +331,14 @@ class _HomePageState extends State<HomePage> {
           icon: const Icon(Icons.logout), label: const Text('تسجيل الخروج')),
       ],
       const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: networkTestLoading ? null : testSupabaseDns,
+        icon: networkTestLoading
+            ? const SizedBox(height: 18, width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.wifi_find),
+        label: const Text('اختبار اتصال Supabase'),
+      ),
       const Card(color: Colors.white, elevation: 0, child: ListTile(
         leading: Icon(Icons.cloud_done_outlined, color: Colors.green),
         title: Text('قاعدة البيانات'),
