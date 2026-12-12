@@ -282,6 +282,7 @@ class _HomePageState extends State<HomePage> {
       final request = await client.getUrl(uri)
           .timeout(const Duration(seconds: 12));
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set('apikey', supabasePublishableKey);
       final response = await request.close()
           .timeout(const Duration(seconds: 12));
       final body = await response.transform(utf8.decoder).join()
