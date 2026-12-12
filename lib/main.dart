@@ -78,9 +78,19 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadWallet();
-    authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+    authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      final user = data.session?.user;
+      if (user != null && user.emailConfirmedAt == null) {
+        await Supabase.instance.client.auth.signOut();
+        if (mounted) notice('يجب تأكيد بريدك الإلكتروني قبل الدخول إلى Reward.');
+        return;
+      }
       if (mounted) setState(() {});
     });
+    final currentUser = Supabase.instance.client.auth.currentUser;
+    if (currentUser != null && currentUser.emailConfirmedAt == null) {
+      Supabase.instance.client.auth.signOut();
+    }
   }
 
   Future<void> _loadWallet() async {
@@ -301,13 +311,27 @@ class _HomePageState extends State<HomePage> {
           notice('تم إنشاء حسابك بنجاح');
         }
       } else {
-        await auth.signInWithPassword(email: email, password: password);
+        final result = await auth.signInWithPassword(email: email, password: password);
+        if (result.user == null || result.user!.emailConfirmedAt == null) {
+          await auth.signOut();
+          if (mounted) notice('يجب تأكيد بريدك الإلكتروني أولاً. افتح رسالة التأكيد ثم حاول تسجيل الدخول.');
+          return;
+        }
         if (!mounted) return;
         notice('تم تسجيل الدخول بنجاح');
       }
       if (mounted) setState(() {});
     } on AuthException catch (e) {
-      if (mounted) notice(e.message);
+      if (mounted) {
+        final message = e.message.toLowerCase();
+        if (message.contains('already registered') ||
+            message.contains('already exists') ||
+            message.contains('user already')) {
+          notice('هذا البريد الإلكتروني مسجل مسبقاً، يرجى تسجيل الدخول أو استعادة كلمة المرور.');
+        } else {
+          notice(e.message);
+        }
+      }
     } catch (_) {
       if (mounted) notice('تعذر الاتصال الآن. تحقق من الإنترنت وحاول مجدداً.');
     } finally {
