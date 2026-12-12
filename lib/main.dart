@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const RewardApp());
 const purple = Color(0xFF7041C8);
@@ -17,6 +19,7 @@ class RewardApp extends StatelessWidget {
 
 class Entry {
   Entry(this.label, this.amount) : date = DateTime.now();
+  Entry.restore(this.label, this.amount, this.date);
   final String label;
   final int amount;
   final DateTime date;
@@ -33,6 +36,51 @@ class _HomePageState extends State<HomePage> {
   int points = 0;
   final entries = <Entry>[];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadWallet();
+  }
+
+  Future<void> _loadWallet() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedPoints = prefs.getInt('wallet_points') ?? 0;
+    final rawEntries = prefs.getString('wallet_entries');
+    final restored = <Entry>[];
+    if (rawEntries != null) {
+      try {
+        final decoded = jsonDecode(rawEntries) as List<dynamic>;
+        for (final item in decoded) {
+          final row = item as Map<String, dynamic>;
+          restored.add(Entry.restore(
+            row['label'] as String,
+            row['amount'] as int,
+            DateTime.parse(row['date'] as String),
+          ));
+        }
+      } catch (_) {
+        // Ignore invalid local data and start with an empty history.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      points = savedPoints;
+      entries
+        ..clear()
+        ..addAll(restored);
+    });
+  }
+
+  Future<void> _saveWallet() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('wallet_points', points);
+    await prefs.setString('wallet_entries', jsonEncode(entries.map((e) => {
+      'label': e.label,
+      'amount': e.amount,
+      'date': e.date.toIso8601String(),
+    }).toList()));
+  }
+
   void notice(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
 
@@ -41,7 +89,8 @@ class _HomePageState extends State<HomePage> {
       points += 10;
       entries.insert(0, Entry('مكافأة تجريبية', 10));
     });
-    notice('أُضيفت 10 نقاط اختبارية فقط. ليست رصيداً حقيقياً.');
+    _saveWallet();
+    notice('أُضيفت 10 نقاط اختبارية وحُفظت على هذا الهاتف. ليست رصيداً حقيقياً.');
   }
 
   @override
@@ -187,6 +236,6 @@ class PrototypeNote extends StatelessWidget {
   const PrototypeNote({super.key});
   @override
   Widget build(BuildContext context) => const Text(
-    'تنبيه: هذه نسخة تجريبية. نقاط الاختبار مؤقتة وتُحذف عند إغلاق التطبيق، ولا يمكن استبدالها برصيد هاتف.',
+    'تنبيه: هذه نسخة تجريبية. نقاط الاختبار تُحفظ محلياً على هذا الهاتف فقط، ولا يمكن استبدالها برصيد هاتف أو نقلها إلى حساب.',
     textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 11));
 }
