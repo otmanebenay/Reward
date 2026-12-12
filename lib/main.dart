@@ -371,130 +371,224 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget welcomeScreen() => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(22, 24, 22, 28),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 22),
-        Container(
-          padding: const EdgeInsets.fromLTRB(24, 38, 24, 34),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xFF071A33), Color(0xFF103D70), Color(0xFF087BD8)],
-            ),
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: [
-              BoxShadow(
-                color: brandBlue.withOpacity(0.20),
-                blurRadius: 28,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: Colors.white.withOpacity(0.24)),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'R',
-                  style: TextStyle(
-                    color: Color(0xFF54E5FF),
-                    fontSize: 58,
-                    height: 1,
-                    fontWeight: FontWeight.w900,
+  Widget welcomeScreen() => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = MediaQuery.sizeOf(context).height < 760;
+      return SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(22, compact ? 12 : 22, 22, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF168BFF), Color(0xFF54E5FF)],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  alignment: Alignment.center,
+                  child: const Text('R', style: TextStyle(
+                    color: Color(0xFF071A33), fontSize: 26, fontWeight: FontWeight.w900,
+                  )),
+                ),
+                const SizedBox(width: 10),
+                const Text('REWARD', style: TextStyle(
+                  color: Color(0xFF10243D), fontSize: 21, fontWeight: FontWeight.w900,
+                  letterSpacing: 2,
+                )),
+              ],
+            ),
+            SizedBox(height: compact ? 14 : 24),
+            Container(
+              height: compact ? 330 : 390,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [Color(0xFF06162D), Color(0xFF0A3768), Color(0xFF087BD8)],
+                ),
+                borderRadius: BorderRadius.circular(34),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF087BD8).withOpacity(0.22),
+                    blurRadius: 30,
+                    offset: const Offset(0, 16),
+                  ),
+                ],
+              ),
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned(
+                    top: -72, left: -48,
+                    child: Container(
+                      width: 210, height: 210,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white.withOpacity(0.07), width: 26),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: -52, bottom: -72,
+                    child: Container(
+                      width: 220, height: 220,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF54E5FF).withOpacity(0.07),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 26, right: 26,
+                    child: _welcomePill(Icons.bolt_rounded, 'اكسب نقاطاً'),
+                  ),
+                  Positioned(
+                    top: 82, left: 24,
+                    child: _floatingReward(Icons.stars_rounded, const Color(0xFF54E5FF), 54),
+                  ),
+                  Positioned(
+                    top: 136, right: 0, left: 0,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 118, height: 118,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withOpacity(0.09),
+                            border: Border.all(color: Colors.white.withOpacity(0.22), width: 1.5),
+                            boxShadow: [
+                              BoxShadow(color: const Color(0xFF54E5FF).withOpacity(0.18), blurRadius: 34),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Icon(Icons.workspace_premium_rounded, size: 66, color: Color(0xFF70E8FF)),
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+                        const Text('كل مهمة تقرّبك لمكافأتك',
+                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                          textAlign: TextAlign.center),
+                        const SizedBox(height: 7),
+                        Text('اجمع النقاط، وتابع رصيدك، واستمتع بالمزايا',
+                          style: TextStyle(color: Colors.white.withOpacity(0.72), fontSize: 12),
+                          textAlign: TextAlign.center),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 22, right: 22,
+                    child: _welcomePill(Icons.card_giftcard_rounded, 'مكافآت بانتظارك'),
+                  ),
+                  Positioned(
+                    bottom: 24, left: 24,
+                    child: _floatingReward(Icons.auto_awesome_rounded, const Color(0xFFB4F5FF), 42),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: compact ? 22 : 30),
+            const Text(
+              'مرحباً بك في Reward',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFF10243D)),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'ابدأ رحلتك واجعل إنجازاتك تستحق المكافأة',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF718096), fontSize: 14),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 58,
+              child: FilledButton(
+                onPressed: () => setState(() {
+                  createAccountMode = true;
+                  authChoiceSelected = true;
+                }),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF087DE0),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
+                  elevation: 0,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.rocket_launch_rounded, size: 20),
+                    SizedBox(width: 10),
+                    Text('إنشاء حساب جديد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  ],
                 ),
               ),
-              const SizedBox(height: 22),
-              const Text(
-                'Reward',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.4,
+            ),
+            const SizedBox(height: 13),
+            SizedBox(
+              height: 58,
+              child: OutlinedButton(
+                onPressed: () => setState(() {
+                  createAccountMode = false;
+                  authChoiceSelected = true;
+                }),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0756B8),
+                  side: const BorderSide(color: Color(0xFF168BFF), width: 1.4),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
+                  backgroundColor: Colors.white,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.login_rounded, size: 20),
+                    SizedBox(width: 10),
+                    Text('تسجيل الدخول', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'مرحباً بك في عالم المكافآت',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'أنجز المهام واجمع النقاط واستمتع بتجربة Reward.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withOpacity(0.78), fontSize: 14, height: 1.7),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 30),
-        const Text(
-          'ابدأ رحلتك الآن',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Color(0xFF10243D)),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'اختر كيف تريد المتابعة',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF718096), fontSize: 14),
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          height: 58,
-          child: FilledButton.icon(
-            onPressed: () => setState(() {
-              createAccountMode = true;
-              authChoiceSelected = true;
-            }),
-            icon: const Icon(Icons.person_add_alt_1_rounded),
-            label: const Text('إنشاء حساب جديد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF087DE0),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              elevation: 0,
             ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 58,
-          child: OutlinedButton.icon(
-            onPressed: () => setState(() {
-              createAccountMode = false;
-              authChoiceSelected = true;
-            }),
-            icon: const Icon(Icons.login_rounded),
-            label: const Text('تسجيل الدخول', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF0756B8),
-              side: const BorderSide(color: Color(0xFF168BFF), width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                Icon(Icons.shield_outlined, size: 15, color: Color(0xFF8A9AAF)),
+                SizedBox(width: 6),
+                Text('تجربة بسيطة وآمنة للبدء', style: TextStyle(color: Color(0xFF8A9AAF), fontSize: 12)),
+              ],
             ),
-          ),
+          ],
         ),
-        const SizedBox(height: 24),
-        const Text(
-          'Reward • اجمع النقاط واستفد من مكافآتك',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF8794A5), fontSize: 12),
-        ),
-      ],
+      );
+    },
+  );
+
+  Widget _welcomePill(IconData icon, String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+    decoration: BoxDecoration(
+      color: Colors.white.withOpacity(0.12),
+      borderRadius: BorderRadius.circular(30),
+      border: Border.all(color: Colors.white.withOpacity(0.18)),
     ),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 16, color: const Color(0xFF70E8FF)),
+      const SizedBox(width: 6),
+      Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+    ]),
+  );
+
+  Widget _floatingReward(IconData icon, Color color, double size) => Container(
+    width: size, height: size,
+    decoration: BoxDecoration(
+      color: Colors.white.withOpacity(0.12),
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white.withOpacity(0.20)),
+    ),
+    child: Icon(icon, color: color, size: size * 0.52),
   );
 
   Widget authFormScreen() => ListView(
