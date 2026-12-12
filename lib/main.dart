@@ -46,6 +46,17 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   int points = 0;
   final entries = <Entry>[];
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  bool authLoading = false;
+  bool createAccountMode = true;
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -200,24 +211,118 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 16), const PrototypeNote(),
   ]);
 
-  Widget account() => ListView(padding: const EdgeInsets.all(20), children: [
-    const Text('حسابي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-    const SizedBox(height: 16),
-    const Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: CircleAvatar(backgroundColor: Color(0xFFE9DFFF),
-        child: Icon(Icons.person, color: purple)),
-      title: Text('زائر'), subtitle: Text('لم يتم إنشاء حساب بعد'))),
-    const Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: Icon(Icons.cloud_done_outlined, color: Colors.green),
-      title: Text('قاعدة البيانات'),
-      subtitle: Text('تم إعداد اتصال Supabase داخل التطبيق. تسجيل الدخول والمزامنة لم يُفعّلا بعد.'))),
-    const Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: Icon(Icons.phone_android, color: purple),
-      title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS سيُضاف بعد إعداد مزود الرسائل'))),
-    const Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: Icon(Icons.language, color: purple), title: Text('اللغة'), subtitle: Text('العربية'))),
-    const SizedBox(height: 16), const PrototypeNote(),
-  ]);
+  Future<void> authenticate() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      notice('أدخل البريد الإلكتروني وكلمة المرور');
+      return;
+    }
+    if (password.length < 6) {
+      notice('كلمة المرور يجب ألا تقل عن 6 أحرف');
+      return;
+    }
+    setState(() => authLoading = true);
+    try {
+      final auth = Supabase.instance.client.auth;
+      if (createAccountMode) {
+        final result = await auth.signUp(email: email, password: password);
+        if (!mounted) return;
+        if (result.session == null) {
+          notice('تم إنشاء الطلب. تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.');
+        } else {
+          notice('تم إنشاء حسابك بنجاح');
+        }
+      } else {
+        await auth.signInWithPassword(email: email, password: password);
+        if (!mounted) return;
+        notice('تم تسجيل الدخول بنجاح');
+      }
+      if (mounted) setState(() {});
+    } on AuthException catch (e) {
+      if (mounted) notice(e.message);
+    } catch (_) {
+      if (mounted) notice('تعذر الاتصال الآن. تحقق من الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => authLoading = false);
+    }
+  }
+
+  Future<void> signOut() async {
+    try {
+      await Supabase.instance.client.auth.signOut();
+      if (mounted) {
+        setState(() {});
+        notice('تم تسجيل الخروج');
+      }
+    } catch (_) {
+      if (mounted) notice('تعذر تسجيل الخروج. حاول مجدداً.');
+    }
+  }
+
+  Widget account() {
+    final user = Supabase.instance.client.auth.currentUser;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      const Text('حسابي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 16),
+      Card(color: Colors.white, elevation: 0, child: ListTile(
+        leading: const CircleAvatar(backgroundColor: Color(0xFFE9DFFF),
+          child: Icon(Icons.person, color: purple)),
+        title: Text(user?.email ?? 'زائر'),
+        subtitle: Text(user == null ? 'لم يتم تسجيل الدخول' : 'حساب Reward مسجل'))),
+      if (user == null) ...[
+        const SizedBox(height: 12),
+        Card(color: Colors.white, elevation: 0, child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(createAccountMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 14),
+            TextField(controller: emailController, keyboardType: TextInputType.emailAddress,
+              autocorrect: false, decoration: const InputDecoration(
+                labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.email_outlined),
+                border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            TextField(controller: passwordController, obscureText: true,
+              decoration: const InputDecoration(labelText: 'كلمة المرور',
+                prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder())),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: authLoading ? null : authenticate,
+              child: authLoading
+                ? const SizedBox(height: 20, width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(createAccountMode ? 'إنشاء الحساب' : 'دخول')),
+            TextButton(
+              onPressed: authLoading ? null : () => setState(
+                () => createAccountMode = !createAccountMode),
+              child: Text(createAccountMode
+                ? 'لديك حساب؟ سجّل الدخول' : 'ليس لديك حساب؟ أنشئ حساباً')),
+          ]),
+        )),
+      ] else ...[
+        const SizedBox(height: 12),
+        Card(color: Colors.white, elevation: 0, child: ListTile(
+          leading: const Icon(Icons.verified_user_outlined, color: Colors.green),
+          title: const Text('تم تسجيل الدخول'),
+          subtitle: const Text('يمكنك استخدام هذا الحساب للدخول من جديد على هذا الجهاز.'))),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(onPressed: signOut,
+          icon: const Icon(Icons.logout), label: const Text('تسجيل الخروج')),
+      ],
+      const SizedBox(height: 12),
+      const Card(color: Colors.white, elevation: 0, child: ListTile(
+        leading: Icon(Icons.cloud_done_outlined, color: Colors.green),
+        title: Text('قاعدة البيانات'),
+        subtitle: Text('تسجيل الحساب متصل بـ Supabase. مزامنة المحفظة لم تُفعّل بعد.'))),
+      const Card(color: Colors.white, elevation: 0, child: ListTile(
+        leading: Icon(Icons.phone_android, color: purple),
+        title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS مؤجل حالياً'))),
+      const Card(color: Colors.white, elevation: 0, child: ListTile(
+        leading: Icon(Icons.language, color: purple), title: Text('اللغة'), subtitle: Text('العربية'))),
+      const SizedBox(height: 16), const PrototypeNote(),
+    ]);
+  }
 
   Widget balanceCard() => Container(
     padding: const EdgeInsets.all(20),
