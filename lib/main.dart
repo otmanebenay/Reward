@@ -60,6 +60,7 @@ class _HomePageState extends State<HomePage> {
   bool authLoading = false;
   StreamSubscription<AuthState>? authSubscription;
   bool createAccountMode = true;
+  bool authChoiceSelected = false;
 
   @override
   void dispose() {
@@ -140,11 +141,7 @@ class _HomePageState extends State<HomePage> {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          appBar: AppBar(
-            backgroundColor: background,
-            centerTitle: true,
-            title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w900)),
-          ),
+          backgroundColor: const Color(0xFFF4F8FF),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -332,109 +329,297 @@ class _HomePageState extends State<HomePage> {
 
   Widget account() {
     final user = Supabase.instance.client.auth.currentUser;
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('حسابي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 16),
-      Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFDDF4FF),
-          child: Icon(Icons.person, color: brandBlue)),
-        title: Text(user?.email ?? 'زائر'),
-        subtitle: Text(user == null ? 'لم يتم تسجيل الدخول' : 'حساب Reward مسجل'))),
-      if (user == null) ...[
+    if (user == null && !authChoiceSelected) return welcomeScreen();
+    if (user == null) return authFormScreen();
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('حسابي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 16),
+        Card(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0xFFDDF4FF),
+              child: Icon(Icons.person, color: brandBlue),
+            ),
+            title: Text(user.email ?? 'مستخدم Reward'),
+            subtitle: const Text('حساب Reward مسجل'),
+          ),
+        ),
         const SizedBox(height: 12),
-        Card(color: Colors.white, elevation: 0, child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(createAccountMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 14),
-            if (createAccountMode) ...[
-              TextField(controller: firstNameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'الاسم الأول',
-                  prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
-              const SizedBox(height: 12),
-              TextField(controller: lastNameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'الاسم الثاني / النسب',
-                  prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
-              const SizedBox(height: 12),
+        Card(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: const ListTile(
+            leading: Icon(Icons.verified_user_outlined, color: Colors.green),
+            title: Text('تم تسجيل الدخول'),
+            subtitle: Text('يمكنك الآن استخدام خدمات Reward المتاحة.'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: signOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('تسجيل الخروج'),
+        ),
+      ],
+    );
+  }
+
+  Widget welcomeScreen() => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(22, 24, 22, 28),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 22),
+        Container(
+          padding: const EdgeInsets.fromLTRB(24, 38, 24, 34),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF071A33), Color(0xFF103D70), Color(0xFF087BD8)],
+            ),
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(
+                color: brandBlue.withOpacity(0.20),
+                blurRadius: 28,
+                offset: const Offset(0, 14),
+              ),
             ],
-            TextField(controller: emailController, keyboardType: TextInputType.emailAddress,
-              autocorrect: false, decoration: const InputDecoration(
-                labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.email_outlined),
-                border: OutlineInputBorder())),
-            if (createAccountMode) ...[
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: pickBirthDate,
-                child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'تاريخ الازدياد',
-                    prefixIcon: Icon(Icons.calendar_month), border: OutlineInputBorder()),
-                  child: Text(selectedBirthDate == null ? 'اختر تاريخ الازدياد' :
-                    '${selectedBirthDate!.day.toString().padLeft(2, '0')}/${selectedBirthDate!.month.toString().padLeft(2, '0')}/${selectedBirthDate!.year}'),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: Colors.white.withOpacity(0.24)),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'R',
+                  style: TextStyle(
+                    color: Color(0xFF54E5FF),
+                    fontSize: 58,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              const Text(
+                'Reward',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.4,
                 ),
               ),
               const SizedBox(height: 12),
+              const Text(
+                'مرحباً بك في عالم المكافآت',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'أنجز المهام واجمع النقاط واستمتع بتجربة Reward.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withOpacity(0.78), fontSize: 14, height: 1.7),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 30),
+        const Text(
+          'ابدأ رحلتك الآن',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Color(0xFF10243D)),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'اختر كيف تريد المتابعة',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Color(0xFF718096), fontSize: 14),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 58,
+          child: FilledButton.icon(
+            onPressed: () => setState(() {
+              createAccountMode = true;
+              authChoiceSelected = true;
+            }),
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            label: const Text('إنشاء حساب جديد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF087DE0),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              elevation: 0,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 58,
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() {
+              createAccountMode = false;
+              authChoiceSelected = true;
+            }),
+            icon: const Icon(Icons.login_rounded),
+            label: const Text('تسجيل الدخول', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF0756B8),
+              side: const BorderSide(color: Color(0xFF168BFF), width: 1.5),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Text(
+          'Reward • اجمع النقاط واستفد من مكافآتك',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Color(0xFF8794A5), fontSize: 12),
+        ),
+      ],
+    ),
+  );
+
+  Widget authFormScreen() => ListView(
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+    children: [
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          onPressed: authLoading ? null : () => setState(() => authChoiceSelected = false),
+          icon: const Icon(Icons.arrow_forward_rounded),
+          label: const Text('رجوع'),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        createAccountMode ? 'إنشاء حساب جديد' : 'مرحباً بعودتك',
+        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFF10243D)),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        createAccountMode ? 'أدخل معلوماتك لإنشاء حساب Reward.' : 'سجّل الدخول للمتابعة إلى حسابك.',
+        style: const TextStyle(color: Color(0xFF718096), fontSize: 14),
+      ),
+      const SizedBox(height: 22),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: [
+            BoxShadow(color: const Color(0xFF123B67).withOpacity(0.06), blurRadius: 24, offset: const Offset(0, 8)),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (createAccountMode) ...[
+              TextField(
+                controller: firstNameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'الاسم الأول', prefixIcon: Icon(Icons.person_outline_rounded)),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: lastNameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'الاسم الثاني / النسب', prefixIcon: Icon(Icons.person_outline_rounded)),
+              ),
+              const SizedBox(height: 14),
+            ],
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.email_outlined)),
+            ),
+            if (createAccountMode) ...[
+              const SizedBox(height: 14),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: pickBirthDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(labelText: 'تاريخ الازدياد', prefixIcon: Icon(Icons.calendar_month_rounded)),
+                  child: Text(
+                    selectedBirthDate == null
+                        ? 'اختر تاريخ الازدياد'
+                        : '${selectedBirthDate!.day.toString().padLeft(2, '0')}/${selectedBirthDate!.month.toString().padLeft(2, '0')}/${selectedBirthDate!.year}',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 value: selectedCity,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'المدينة',
-                  prefixIcon: Icon(Icons.location_city), border: OutlineInputBorder()),
+                decoration: const InputDecoration(labelText: 'المدينة', prefixIcon: Icon(Icons.location_city_rounded)),
                 hint: const Text('اختر مدينتك'),
-                items: moroccanCities.toSet().map((city) =>
-                  DropdownMenuItem(value: city, child: Text(city))).toList(),
+                items: moroccanCities.toSet().map((city) => DropdownMenuItem(value: city, child: Text(city))).toList(),
                 onChanged: (value) => setState(() => selectedCity = value),
               ),
-              const SizedBox(height: 12),
-              TextField(controller: postalCodeController,
+              const SizedBox(height: 14),
+              TextField(
+                controller: postalCodeController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'الرمز البريدي (Code Postal)',
-                  prefixIcon: Icon(Icons.markunread_mailbox_outlined), border: OutlineInputBorder())),
+                decoration: const InputDecoration(labelText: 'الرمز البريدي', prefixIcon: Icon(Icons.markunread_mailbox_outlined)),
+              ),
             ],
-            const SizedBox(height: 12),
-            TextField(controller: passwordController, obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة المرور',
-                prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder())),
+            const SizedBox(height: 14),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'كلمة المرور', prefixIcon: Icon(Icons.lock_outline_rounded)),
+            ),
             if (createAccountMode) ...[
-              const SizedBox(height: 12),
-              TextField(controller: confirmPasswordController, obscureText: true,
-                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور',
-                  prefixIcon: Icon(Icons.lock_reset), border: OutlineInputBorder())),
+              const SizedBox(height: 14),
+              TextField(
+                controller: confirmPasswordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_reset_rounded)),
+              ),
             ],
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: authLoading ? null : authenticate,
-              child: authLoading
-                ? const SizedBox(height: 20, width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(createAccountMode ? 'إنشاء الحساب' : 'دخول')),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 54,
+              child: FilledButton(
+                onPressed: authLoading ? null : authenticate,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF087DE0),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 0,
+                ),
+                child: authLoading
+                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Text(createAccountMode ? 'إنشاء الحساب' : 'تسجيل الدخول', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            const SizedBox(height: 10),
             TextButton(
-              onPressed: authLoading ? null : () => setState(
-                () => createAccountMode = !createAccountMode),
-              child: Text(createAccountMode
-                ? 'لديك حساب؟ سجّل الدخول' : 'ليس لديك حساب؟ أنشئ حساباً')),
-          ]),
-        )),
-      ] else ...[
-        const SizedBox(height: 12),
-        Card(color: Colors.white, elevation: 0, child: ListTile(
-          leading: const Icon(Icons.verified_user_outlined, color: Colors.green),
-          title: const Text('تم تسجيل الدخول'),
-          subtitle: const Text('يمكنك استخدام هذا الحساب للدخول من جديد على هذا الجهاز.'))),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: signOut,
-          icon: const Icon(Icons.logout), label: const Text('تسجيل الخروج')),
-      ],
-      const SizedBox(height: 12),
-      const Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: Icon(Icons.phone_android, color: brandBlue),
-        title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS مؤجل حالياً'))),
-      const Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: Icon(Icons.language, color: brandBlue), title: Text('اللغة'), subtitle: Text('العربية'))),
-      const SizedBox(height: 16), const PrototypeNote(),
-    ]);
-  }
+              onPressed: authLoading ? null : () => setState(() => createAccountMode = !createAccountMode),
+              child: Text(createAccountMode ? 'لديك حساب بالفعل؟ سجّل الدخول' : 'ليس لديك حساب؟ أنشئ حساباً جديداً'),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   Widget balanceCard() => Container(
     padding: const EdgeInsets.all(20),
