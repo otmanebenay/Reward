@@ -48,8 +48,15 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   int points = 0;
   final entries = <Entry>[];
+  final firstNameController = TextEditingController();
+  final lastNameController = TextEditingController();
   final emailController = TextEditingController();
+  final postalCodeController = TextEditingController();
   final passwordController = TextEditingController();
+  final confirmPasswordController = TextEditingController();
+  static const moroccanCities = <String>['الرباط','سلا','تمارة','الدار البيضاء','المحمدية','القنيطرة','فاس','مكناس','طنجة','تطوان','شفشاون','الحسيمة','وجدة','الناظور','بركان','تاوريرت','مراكش','آسفي','الصويرة','أكادير','إنزكان','تارودانت','تيزنيت','ورزازات','العيون','الداخلة','بني ملال','خريبكة','سطات','الجديدة','آسفي','الرشيدية','كلميم','الفقيه بن صالح','تازة','جرسيف','خنيفرة','إفران','سيدي قاسم','سيدي سليمان','اليوسفية','بنجرير','قلعة السراغنة'];
+  String? selectedCity;
+  DateTime? selectedBirthDate;
   bool authLoading = false;
   StreamSubscription<AuthState>? authSubscription;
   bool createAccountMode = true;
@@ -57,8 +64,12 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     authSubscription?.cancel();
+    firstNameController.dispose();
+    lastNameController.dispose();
     emailController.dispose();
+    postalCodeController.dispose();
     passwordController.dispose();
+    confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -239,11 +250,31 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 16), const PrototypeNote(),
   ]);
 
+  Future<void> pickBirthDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(now.year - 18, now.month, now.day),
+      firstDate: DateTime(1920),
+      lastDate: now,
+      helpText: 'اختر تاريخ الازدياد',
+    );
+    if (picked != null && mounted) setState(() => selectedBirthDate = picked);
+  }
+
   Future<void> authenticate() async {
     final email = emailController.text.trim();
     final password = passwordController.text;
+    if (createAccountMode && (firstNameController.text.trim().isEmpty || lastNameController.text.trim().isEmpty || selectedBirthDate == null || selectedCity == null || postalCodeController.text.trim().isEmpty)) {
+      notice('أكمل جميع معلومات التسجيل');
+      return;
+    }
     if (email.isEmpty || password.isEmpty) {
       notice('أدخل البريد الإلكتروني وكلمة المرور');
+      return;
+    }
+    if (createAccountMode && password != confirmPasswordController.text) {
+      notice('كلمتا المرور غير متطابقتين');
       return;
     }
     if (password.length < 6) {
@@ -258,6 +289,13 @@ class _HomePageState extends State<HomePage> {
           email: email,
           password: password,
           emailRedirectTo: authRedirectUrl,
+          data: {
+            'first_name': firstNameController.text.trim(),
+            'last_name': lastNameController.text.trim(),
+            'date_of_birth': '${selectedBirthDate!.year.toString().padLeft(4, '0')}-${selectedBirthDate!.month.toString().padLeft(2, '0')}-${selectedBirthDate!.day.toString().padLeft(2, '0')}',
+            'city': selectedCity!,
+            'postal_code': postalCodeController.text.trim(),
+          },
         );
         if (!mounted) return;
         if (result.session == null) {
@@ -310,14 +348,60 @@ class _HomePageState extends State<HomePage> {
             Text(createAccountMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
+            if (createAccountMode) ...[
+              TextField(controller: firstNameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'الاسم الأول',
+                  prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
+              const SizedBox(height: 12),
+              TextField(controller: lastNameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'الاسم الثاني / النسب',
+                  prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
+              const SizedBox(height: 12),
+            ],
             TextField(controller: emailController, keyboardType: TextInputType.emailAddress,
               autocorrect: false, decoration: const InputDecoration(
                 labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.email_outlined),
                 border: OutlineInputBorder())),
+            if (createAccountMode) ...[
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: pickBirthDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(labelText: 'تاريخ الازدياد',
+                    prefixIcon: Icon(Icons.calendar_month), border: OutlineInputBorder()),
+                  child: Text(selectedBirthDate == null ? 'اختر تاريخ الازدياد' :
+                    '${selectedBirthDate!.day.toString().padLeft(2, '0')}/${selectedBirthDate!.month.toString().padLeft(2, '0')}/${selectedBirthDate!.year}'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: selectedCity,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'المدينة',
+                  prefixIcon: Icon(Icons.location_city), border: OutlineInputBorder()),
+                hint: const Text('اختر مدينتك'),
+                items: moroccanCities.toSet().map((city) =>
+                  DropdownMenuItem(value: city, child: Text(city))).toList(),
+                onChanged: (value) => setState(() => selectedCity = value),
+              ),
+              const SizedBox(height: 12),
+              TextField(controller: postalCodeController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'الرمز البريدي (Code Postal)',
+                  prefixIcon: Icon(Icons.markunread_mailbox_outlined), border: OutlineInputBorder())),
+            ],
             const SizedBox(height: 12),
             TextField(controller: passwordController, obscureText: true,
               decoration: const InputDecoration(labelText: 'كلمة المرور',
                 prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder())),
+            if (createAccountMode) ...[
+              const SizedBox(height: 12),
+              TextField(controller: confirmPasswordController, obscureText: true,
+                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور',
+                  prefixIcon: Icon(Icons.lock_reset), border: OutlineInputBorder())),
+            ],
             const SizedBox(height: 16),
             FilledButton(
               onPressed: authLoading ? null : authenticate,
