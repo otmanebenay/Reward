@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -49,6 +50,7 @@ class _HomePageState extends State<HomePage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   bool authLoading = false;
+  bool networkTestLoading = false;
   bool createAccountMode = true;
 
   @override
@@ -245,6 +247,24 @@ class _HomePageState extends State<HomePage> {
       if (mounted) notice('تعذر الاتصال الآن. تحقق من الإنترنت وحاول مجدداً.');
     } finally {
       if (mounted) setState(() => authLoading = false);
+    }
+  }
+
+  Future<void> testSupabaseDns() async {
+    setState(() => networkTestLoading = true);
+    try {
+      final host = Uri.parse(supabaseUrl).host;
+      final addresses = await InternetAddress.lookup(host)
+          .timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      final ips = addresses.map((address) => address.address).join(', ');
+      notice('نجح DNS داخل Reward. Supabase IP: $ips');
+    } on SocketException catch (e) {
+      if (mounted) notice('فشل DNS داخل Reward: ${e.message}');
+    } catch (e) {
+      if (mounted) notice('فشل اختبار DNS: $e');
+    } finally {
+      if (mounted) setState(() => networkTestLoading = false);
     }
   }
 
