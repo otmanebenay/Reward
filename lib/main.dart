@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+const MethodChannel nativeNetworkChannel = MethodChannel('reward/network_diagnostics');
 
 const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
 const supabasePublishableKey = 'sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS';
@@ -52,6 +55,7 @@ class _HomePageState extends State<HomePage> {
   final passwordController = TextEditingController();
   bool authLoading = false;
   bool networkTestLoading = false;
+  bool nativeNetworkTestLoading = false;
   bool createAccountMode = true;
 
   @override
@@ -304,6 +308,24 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> testAndroidNativeConnection() async {
+    setState(() => nativeNetworkTestLoading = true);
+    try {
+      final result = await nativeNetworkChannel
+          .invokeMethod<String>('testAndroidHttps')
+          .timeout(const Duration(seconds: 28));
+      if (mounted) notice(result ?? 'لم يرجع فحص Android نتيجة.');
+    } on TimeoutException {
+      if (mounted) notice('انتهت مهلة فحص Android بعد 28 ثانية.');
+    } on PlatformException catch (e) {
+      if (mounted) notice('تعذر فحص Android: ${e.message ?? e.code}');
+    } catch (e) {
+      if (mounted) notice('تعذر فحص Android: $e');
+    } finally {
+      if (mounted) setState(() => nativeNetworkTestLoading = false);
+    }
+  }
+
   Future<void> signOut() async {
     try {
       await Supabase.instance.client.auth.signOut();
@@ -374,6 +396,15 @@ class _HomePageState extends State<HomePage> {
                 child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.wifi_find),
         label: const Text('اختبار اتصال Supabase'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: nativeNetworkTestLoading ? null : testAndroidNativeConnection,
+        icon: nativeNetworkTestLoading
+            ? const SizedBox(height: 18, width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.android),
+        label: const Text('فحص اتصال Android الأصلي'),
       ),
       const Card(color: Colors.white, elevation: 0, child: ListTile(
         leading: Icon(Icons.cloud_done_outlined, color: Colors.green),
