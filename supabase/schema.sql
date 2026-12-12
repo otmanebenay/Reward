@@ -186,6 +186,14 @@ create policy "support create own" on public.support_tickets for insert
   with check (auth.uid() = user_id);
 
 drop policy if exists "admin roles visible to self or owner" on public.admin_roles;
+drop policy if exists "admin roles visible to self" on public.admin_roles;
+create policy "admin roles visible to self" on public.admin_roles for select
+  using (auth.uid() = user_id);
+
+-- Clients may edit only harmless profile fields. Phone and referral identity
+-- are managed by trusted server-side code after verification.
+revoke update on public.profiles from authenticated;
+grant update (display_name, preferred_language) on public.profiles to authenticated;
 create policy "admin roles visible to self or owner" on public.admin_roles for select
   using (auth.uid() = user_id or exists(select 1 from public.admin_roles a where a.user_id = auth.uid() and a.role = 'owner'));
 
