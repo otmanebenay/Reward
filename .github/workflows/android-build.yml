@@ -53,6 +53,37 @@ jobs:
               content = content.replace("</activity>", deep_link + "\n        </activity>", 1)
           path.write_text(content)
           PY
+      - name: Create Reward blue launcher icon
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          content = re.sub(r'android:icon="@[^"]+"', 'android:icon="@drawable/ic_reward_launcher"', content, count=1)
+          content = re.sub(r'android:roundIcon="@[^"]+"', 'android:roundIcon="@drawable/ic_reward_launcher"', content, count=1)
+          manifest.write_text(content)
+          drawable = Path("android/app/src/main/res/drawable")
+          drawable.mkdir(parents=True, exist_ok=True)
+          (drawable / "ic_reward_launcher.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="120dp" android:height="120dp"
+              android:viewportWidth="120" android:viewportHeight="120">
+              <path android:fillColor="#071A33"
+                  android:pathData="M12,0 H108 A12,12 0 0 1 120,12 V108 A12,12 0 0 1 108,120 H12 A12,12 0 0 1 0,108 V12 A12,12 0 0 1 12,0 Z"/>
+              <path android:fillType="evenOdd"
+                  android:pathData="M24,18 H58 C78,18 88,29 88,46 C88,60 80,68 67,72 L91,106 H69 L47,74 H44 V106 H24 Z M44,36 V57 H58 C66,57 70,53 70,46 C70,39 66,36 58,36 Z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient android:type="linear" android:startX="24" android:startY="18" android:endX="91" android:endY="106">
+                          <item android:offset="0" android:color="#168BFF"/>
+                          <item android:offset="1" android:color="#54E5FF"/>
+                      </gradient>
+                  </aapt:attr>
+              </path>
+          </vector>
+          """)
+          PY
       - name: Install dependencies
         run: flutter pub get
       - name: Build APK
