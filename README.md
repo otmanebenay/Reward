@@ -31,3 +31,18 @@ flutter run
 4. Implement a secure points ledger and wallet backend.
 5. Add admin-reviewed manual top-up requests.
 6. Integrate eligible reward activities only after checking advertising-network policies.
+
+
+## Backend foundation (new)
+
+The `supabase/` folder now contains a first database schema for:
+- Profiles and phone-authenticated accounts
+- Wallets and an append-only points ledger
+- Tasks and task review
+- Manual top-up requests for Maroc Telecom, Orange Maroc, and inwi
+- Referrals, support tickets, admin roles, and notifications
+- Row-level security policies
+
+See [supabase/README.md](supabase/README.md) before applying the schema.
+
+**This is backend preparation, not a live service.** The current Android app still stores prototype data on the device. Supabase project creation, SMS provider configuration, server-side functions, admin dashboard connection, and production security testing are still required. No real top-up or cash-equivalent reward is enabled.
