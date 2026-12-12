@@ -16,7 +16,7 @@ Future<void> main() async {
   );
   runApp(const RewardApp());
 }
-const purple = Color(0xFF7041C8);
+const brandBlue = Color(0xFF168BFF);
 const background = Color(0xFFF8F6FC);
 
 class RewardApp extends StatelessWidget {
@@ -25,7 +25,7 @@ class RewardApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Reward', debugShowCheckedModeBanner: false,
     theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: background,
-      colorScheme: ColorScheme.fromSeed(seedColor: purple)),
+      colorScheme: ColorScheme.fromSeed(seedColor: brandBlue)),
     home: const HomePage(),
   );
 }
@@ -207,7 +207,7 @@ class _HomePageState extends State<HomePage> {
     const Text('تعبئة رصيد الهاتف', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
     const SizedBox(height: 10),
     Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: const Icon(Icons.phone_android, color: purple),
+      leading: const Icon(Icons.phone_android, color: brandBlue),
       title: const Text('اتصالات المغرب • Orange • inwi'),
       subtitle: const Text('التعبئة الحقيقية لم تُفعّل بعد'),
       trailing: const Icon(Icons.chevron_left),
@@ -219,14 +219,14 @@ class _HomePageState extends State<HomePage> {
   Widget tasks() => ListView(padding: const EdgeInsets.all(20), children: [
     const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
     const SizedBox(height: 12),
-    ListTile(tileColor: Colors.white, leading: const Icon(Icons.calendar_month, color: purple),
+    ListTile(tileColor: Colors.white, leading: const Icon(Icons.calendar_month, color: brandBlue),
       title: const Text('مكافأة تجريبية'), subtitle: const Text('اضغط لإضافة 10 نقاط اختبارية'),
       onTap: addTestPoints),
-    const ListTile(tileColor: Colors.white, leading: Icon(Icons.play_circle, color: purple),
+    const ListTile(tileColor: Colors.white, leading: Icon(Icons.play_circle, color: brandBlue),
       title: Text('مشاهدة الفيديو'), subtitle: Text('ستتوفر بعد ربط شبكة إعلانات معتمدة')),
-    const ListTile(tileColor: Colors.white, leading: Icon(Icons.assignment, color: purple),
+    const ListTile(tileColor: Colors.white, leading: Icon(Icons.assignment, color: brandBlue),
       title: Text('استطلاع الرأي'), subtitle: Text('ستتوفر بعد ربط مزود الاستطلاعات')),
-    const ListTile(tileColor: Colors.white, leading: Icon(Icons.people, color: purple),
+    const ListTile(tileColor: Colors.white, leading: Icon(Icons.people, color: brandBlue),
       title: Text('دعوة الأصدقاء'), subtitle: Text('نظام الإحالات قيد التطوير')),
     const SizedBox(height: 16), PrototypeNote(),
   ]);
@@ -239,7 +239,7 @@ class _HomePageState extends State<HomePage> {
     if (entries.isEmpty)
       const Card(color: Colors.white, elevation: 0,
         child: Padding(padding: EdgeInsets.all(24),
-          child: Column(children: [Icon(Icons.receipt_long, size: 38, color: purple),
+          child: Column(children: [Icon(Icons.receipt_long, size: 38, color: brandBlue),
             SizedBox(height: 8), Text('لا توجد معاملات بعد')])))
     else
       ...entries.map((e) => Card(color: Colors.white, elevation: 0,
@@ -336,8 +336,8 @@ class _HomePageState extends State<HomePage> {
       const Text('حسابي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
       Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFE9DFFF),
-          child: Icon(Icons.person, color: purple)),
+        leading: const CircleAvatar(backgroundColor: Color(0xFFDDF4FF),
+          child: Icon(Icons.person, color: brandBlue)),
         title: Text(user?.email ?? 'زائر'),
         subtitle: Text(user == null ? 'لم يتم تسجيل الدخول' : 'حساب Reward مسجل'))),
       if (user == null) ...[
@@ -428,10 +428,10 @@ class _HomePageState extends State<HomePage> {
       ],
       const SizedBox(height: 12),
       const Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: Icon(Icons.phone_android, color: purple),
+        leading: Icon(Icons.phone_android, color: brandBlue),
         title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS مؤجل حالياً'))),
       const Card(color: Colors.white, elevation: 0, child: ListTile(
-        leading: Icon(Icons.language, color: purple), title: Text('اللغة'), subtitle: Text('العربية'))),
+        leading: Icon(Icons.language, color: brandBlue), title: Text('اللغة'), subtitle: Text('العربية'))),
       const SizedBox(height: 16), const PrototypeNote(),
     ]);
   }
@@ -439,7 +439,7 @@ class _HomePageState extends State<HomePage> {
   Widget balanceCard() => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [Color(0xFF8055D6), Color(0xFF6034B6)]),
+      gradient: const LinearGradient(colors: [Color(0xFF168BFF), Color(0xFF0756B8)]),
       borderRadius: BorderRadius.circular(24)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('رصيد نقاطك', style: TextStyle(color: Colors.white70)),
@@ -457,7 +457,7 @@ class _HomePageState extends State<HomePage> {
     color: Colors.white, elevation: 0,
     child: Padding(padding: const EdgeInsets.all(14), child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: purple, size: 34), const SizedBox(height: 10),
+        Icon(icon, color: brandBlue, size: 34), const SizedBox(height: 10),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         Text(subtitle, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       ])),
