@@ -1,8 +1,19 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() => runApp(const RewardApp());
+const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
+const supabasePublishableKey = 'sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: supabaseUrl,
+    publishableKey: supabasePublishableKey,
+  );
+  runApp(const RewardApp());
+}
 const purple = Color(0xFF7041C8);
 const background = Color(0xFFF8F6FC);
 
@@ -197,8 +208,12 @@ class _HomePageState extends State<HomePage> {
         child: Icon(Icons.person, color: purple)),
       title: Text('زائر'), subtitle: Text('لم يتم إنشاء حساب بعد'))),
     const Card(color: Colors.white, elevation: 0, child: ListTile(
+      leading: Icon(Icons.cloud_done_outlined, color: Colors.green),
+      title: Text('قاعدة البيانات'),
+      subtitle: Text('تم إعداد اتصال Supabase داخل التطبيق. تسجيل الدخول والمزامنة لم يُفعّلا بعد.'))),
+    const Card(color: Colors.white, elevation: 0, child: ListTile(
       leading: Icon(Icons.phone_android, color: purple),
-      title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS سيُضاف لاحقاً'))),
+      title: Text('رقم الهاتف'), subtitle: Text('التحقق عبر SMS سيُضاف بعد إعداد مزود الرسائل'))),
     const Card(color: Colors.white, elevation: 0, child: ListTile(
       leading: Icon(Icons.language, color: purple), title: Text('اللغة'), subtitle: Text('العربية'))),
     const SizedBox(height: 16), const PrototypeNote(),
