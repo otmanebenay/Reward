@@ -22,6 +22,17 @@ jobs:
           channel: stable
       - name: Generate Android project files
         run: flutter create --platforms=android --project-name reward .
+      - name: Add Android internet permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          content = path.read_text()
+          permission = '<uses-permission android:name="android.permission.INTERNET"/>'
+          if permission not in content:
+              content = content.replace("<application", permission + "\n    <application", 1)
+          path.write_text(content)
+          PY
       - name: Install native Android network diagnostic
         run: |
           mkdir -p android/app/src/main/kotlin/com/example/reward
