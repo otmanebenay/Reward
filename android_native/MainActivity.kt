@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
                         connection.connectTimeout = 12000
                         connection.readTimeout = 12000
                         connection.setRequestProperty("Accept", "application/json")
+                        connection.setRequestProperty("apikey", "sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS")
                         val status = connection.responseCode
                         val stream = if (status >= 400) connection.errorStream else connection.inputStream
                         val excerpt = stream?.bufferedReader()?.use { it.readText().take(140) } ?: ""
