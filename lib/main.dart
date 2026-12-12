@@ -292,6 +292,22 @@ class _HomePageState extends State<HomePage> {
     try {
       final auth = Supabase.instance.client.auth;
       if (createAccountMode) {
+        final emailCheck = await Supabase.instance.client.functions.invoke(
+          'check-signup-email',
+          body: {'email': email},
+        );
+        if (emailCheck.status == 429) {
+          if (mounted) notice('تم تجاوز عدد محاولات الفحص. انتظر قليلاً ثم حاول مجدداً.');
+          return;
+        }
+        if (emailCheck.status != 200 || emailCheck.data is! Map) {
+          if (mounted) notice('تعذر التحقق من البريد الآن. حاول مجدداً بعد قليل.');
+          return;
+        }
+        if (emailCheck.data['exists'] == true) {
+          if (mounted) notice('هذا البريد الإلكتروني مسجل مسبقاً، يرجى تسجيل الدخول أو استعادة كلمة المرور.');
+          return;
+        }
         final result = await auth.signUp(
           email: email,
           password: password,
