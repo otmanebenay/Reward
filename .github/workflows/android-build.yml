@@ -22,6 +22,10 @@ jobs:
           channel: stable
       - name: Generate Android project files
         run: flutter create --platforms=android --project-name reward .
+      - name: Install native Android network diagnostic
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/example/reward
+          cp android_native/MainActivity.kt android/app/src/main/kotlin/com/example/reward/MainActivity.kt
       - name: Install dependencies
         run: flutter pub get
       - name: Build APK
