@@ -250,20 +250,55 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> testSupabaseDns() async {
+  Future<void> testSupabaseConnection() async {
     setState(() => networkTestLoading = true);
+    final host = Uri.parse(supabaseUrl).host;
     try {
-      final host = Uri.parse(supabaseUrl).host;
       final addresses = await InternetAddress.lookup(host)
           .timeout(const Duration(seconds: 8));
-      if (!mounted) return;
       final ips = addresses.map((address) => address.address).join(', ');
-      notice('نجح DNS داخل Reward. Supabase IP: $ips');
+      if (!mounted) return;
+      notice('نجح DNS: $ips. جارٍ فحص HTTPS...');
     } on SocketException catch (e) {
       if (mounted) notice('فشل DNS داخل Reward: ${e.message}');
+      return;
+    } on TimeoutException {
+      if (mounted) notice('انتهت مهلة DNS بعد 8 ثوانٍ.');
+      return;
     } catch (e) {
-      if (mounted) notice('فشل اختبار DNS: $e');
+      if (mounted) notice('خطأ DNS: $e');
+      return;
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final uri = Uri.parse('$supabaseUrl/auth/v1/health');
+      final request = await client.getUrl(uri)
+          .timeout(const Duration(seconds: 12));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final response = await request.close()
+          .timeout(const Duration(seconds: 12));
+      final body = await response.transform(utf8.decoder).join()
+          .timeout(const Duration(seconds: 8));
+      final excerpt = body.trim().replaceAll(RegExp(r'\\s+'), ' ');
+      final shortBody = excerpt.length > 180
+          ? '${excerpt.substring(0, 180)}…'
+          : excerpt;
+      if (mounted) {
+        notice('وصل HTTPS إلى Supabase. HTTP ${response.statusCode}'
+            '${shortBody.isEmpty ? '' : ' — $shortBody'}');
+      }
+    } on HandshakeException catch (e) {
+      if (mounted) notice('نجح DNS لكن فشل TLS/SSL: $e');
+    } on SocketException catch (e) {
+      if (mounted) notice('نجح DNS لكن فشل اتصال HTTPS: ${e.message}');
+    } on TimeoutException {
+      if (mounted) notice('نجح DNS لكن انتهت مهلة HTTPS.');
+    } catch (e) {
+      if (mounted) notice('نجح DNS لكن حدث خطأ HTTPS: $e');
     } finally {
+      client.close(force: true);
       if (mounted) setState(() => networkTestLoading = false);
     }
   }
@@ -332,7 +367,7 @@ class _HomePageState extends State<HomePage> {
       ],
       const SizedBox(height: 12),
       OutlinedButton.icon(
-        onPressed: networkTestLoading ? null : testSupabaseDns,
+        onPressed: networkTestLoading ? null : testSupabaseConnection,
         icon: networkTestLoading
             ? const SizedBox(height: 18, width: 18,
                 child: CircularProgressIndicator(strokeWidth: 2))
