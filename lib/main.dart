@@ -294,6 +294,7 @@ class _HomePageState extends State<HomePage> {
                 subtitle: const Text('سنرسل رابطاً آمناً إلى بريدك الإلكتروني'),
                 onTap: () {
                   Navigator.pop(sheetContext);
+                  emailController.text = user.email ?? '';
                   requestPasswordReset();
                 },
               ),
