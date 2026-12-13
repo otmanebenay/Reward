@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
@@ -94,7 +92,17 @@ class _HomePageState extends State<HomePage> {
         if (mounted) notice('يجب تأكيد بريدك الإلكتروني قبل الدخول إلى Reward.');
         return;
       }
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        if (data.session != null) {
+          await _loadWallet();
+        } else {
+          setState(() {
+            points = 0;
+            entries.clear();
+          });
+        }
+      }
     });
     final currentUser = Supabase.instance.client.auth.currentUser;
     if (currentUser != null && currentUser.emailConfirmedAt == null) {
@@ -103,54 +111,55 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadWallet() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedPoints = prefs.getInt('wallet_points') ?? 0;
-    final rawEntries = prefs.getString('wallet_entries');
-    final restored = <Entry>[];
-    if (rawEntries != null) {
-      try {
-        final decoded = jsonDecode(rawEntries) as List<dynamic>;
-        for (final item in decoded) {
-          final row = item as Map<String, dynamic>;
-          restored.add(Entry.restore(
-            row['label'] as String,
-            row['amount'] as int,
-            DateTime.parse(row['date'] as String),
-          ));
-        }
-      } catch (_) {
-        // Ignore invalid local data and start with an empty history.
-      }
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (!mounted) return;
+      setState(() {
+        points = 0;
+        entries.clear();
+      });
+      return;
     }
-    if (!mounted) return;
-    setState(() {
-      points = savedPoints;
-      entries
-        ..clear()
-        ..addAll(restored);
-    });
-  }
 
-  Future<void> _saveWallet() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('wallet_points', points);
-    await prefs.setString('wallet_entries', jsonEncode(entries.map((e) => {
-      'label': e.label,
-      'amount': e.amount,
-      'date': e.date.toIso8601String(),
-    }).toList()));
+    try {
+      final client = Supabase.instance.client;
+      final wallet = await client
+          .from('wallets')
+          .select('available_points')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      final transactions = await client
+          .from('wallet_transactions')
+          .select('points, transaction_type, description, created_at')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(100);
+
+      final restored = transactions.map((row) => Entry.restore(
+        (row['description'] as String?)?.isNotEmpty == true
+            ? row['description'] as String
+            : (row['transaction_type'] as String? ?? 'معاملة'),
+        (row['points'] as num).toInt(),
+        DateTime.parse(row['created_at'] as String),
+      )).toList();
+
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      setState(() {
+        points = (wallet?['available_points'] as num?)?.toInt() ?? 0;
+        entries
+          ..clear()
+          ..addAll(restored);
+      });
+    } catch (_) {
+      if (mounted) notice('تعذر تحميل المحفظة السحابية. تحقق من اتصال الإنترنت وحاول تحديث الصفحة.');
+    }
   }
 
   void notice(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
 
   void addTestPoints() {
-    setState(() {
-      points += 10;
-      entries.insert(0, Entry('مكافأة تجريبية', 10));
-    });
-    _saveWallet();
-    notice('أُضيفت 10 نقاط اختبارية وحُفظت على هذا الهاتف. ليست رصيداً حقيقياً.');
+    notice('المكافآت التجريبية متوقفة حالياً. ستُضاف النقاط إلى محفظتك بعد تفعيل نظام المهام.');
   }
 
   @override
