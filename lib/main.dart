@@ -915,6 +915,10 @@ class _HomePageState extends State<HomePage> {
     ],
   );
 
+  Widget _walletAmountRow(String label, int value, Color color) => Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+    Text(label), Text('$value نقطة', style: TextStyle(fontWeight: FontWeight.w800, color: color)),
+  ]);
+
   Widget balanceCard() => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
