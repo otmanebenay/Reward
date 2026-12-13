@@ -1030,11 +1030,15 @@ class _TopUpPageState extends State<TopUpPage> {
       const SizedBox(height:20),
       const Text('طلباتي السابقة',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),
       if(requests.isEmpty) const Text('لا توجد طلبات بعد.')
-      else ...requests.map((r)=>Card(color:Colors.white,elevation:0,child:ListTile(
-        title:Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم'),
-        subtitle:Text(r['phone_number'].toString()+'\n'+statusText(r['status'].toString())),
-        trailing:Text(r['points_reserved'].toString()+' نقطة'),
-      ))),
+      else ...requests.map((raw){
+        final r = Map<String, dynamic>.from(raw as Map);
+        final pending = r['status'] == 'pending';
+        return Card(color:Colors.white,elevation:0,child:ListTile(
+          title:Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم'),
+          subtitle:Text(r['phone_number'].toString()+'\n'+statusText(r['status'].toString())),
+          trailing: pending ? TextButton(onPressed: loading ? null : () => cancelRequest(r), child: const Text('إلغاء الحجز')) : Text(r['points_reserved'].toString()+' نقطة'),
+        ));
+      }),
     ]),
   );
 }
