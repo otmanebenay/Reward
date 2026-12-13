@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
@@ -64,6 +65,10 @@ class _HomePageState extends State<HomePage> {
   bool authChoiceSelected = false;
   bool isPasswordRecovery = false;
   bool isRewardAdmin = false;
+  bool profileLoading = false;
+  bool profileSaving = false;
+  bool profileLoaded = false;
+  Map<String, dynamic> profileData = {};
   bool tasksLoading = false;
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
@@ -87,6 +92,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadWallet();
+    _loadProfile();
     _loadTasks();
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
@@ -104,6 +110,7 @@ class _HomePageState extends State<HomePage> {
         setState(() {});
         if (data.session != null) {
           await _loadWallet();
+          await _loadProfile();
           await _loadTasks();
           await _checkRewardAdmin();
         } else {
@@ -111,6 +118,8 @@ class _HomePageState extends State<HomePage> {
             points = 0;
             reservedPoints = 0;
             entries.clear();
+            profileData.clear();
+            profileLoaded = false;
             availableTasks.clear();
             latestTaskCompletions.clear();
           });
@@ -168,6 +177,139 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {
       if (mounted) notice('تعذر تحميل المحفظة السحابية. تحقق من اتصال الإنترنت وحاول تحديث الصفحة.');
     }
+  }
+
+
+  Future<void> _loadProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() {
+        profileData = {};
+        profileLoaded = false;
+      });
+      return;
+    }
+    if (mounted) setState(() => profileLoading = true);
+    try {
+      final row = await Supabase.instance.client
+          .from('profiles')
+          .select('first_name,last_name,date_of_birth,city,postal_code,referral_code')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      setState(() {
+        profileData = row == null ? {} : Map<String, dynamic>.from(row);
+        profileLoaded = true;
+      });
+    } catch (_) {
+      if (mounted) notice('تعذر تحميل بيانات الحساب. حاول تحديث الصفحة.');
+    } finally {
+      if (mounted) setState(() => profileLoading = false);
+    }
+  }
+
+  Future<void> _editProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || profileSaving) return;
+    final first = TextEditingController(text: profileData['first_name']?.toString() ?? '');
+    final last = TextEditingController(text: profileData['last_name']?.toString() ?? '');
+    final city = TextEditingController(text: profileData['city']?.toString() ?? '');
+    final postal = TextEditingController(text: profileData['postal_code']?.toString() ?? '');
+    final birth = TextEditingController(text: profileData['date_of_birth']?.toString() ?? '');
+    final formKey = GlobalKey<FormState>();
+    final values = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تحديث بياناتي'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(controller: first, decoration: const InputDecoration(labelText: 'الاسم الشخصي'),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل الاسم الشخصي' : null),
+                TextFormField(controller: last, decoration: const InputDecoration(labelText: 'النسب'),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل النسب' : null),
+                TextFormField(controller: birth, decoration: const InputDecoration(labelText: 'تاريخ الازدياد', hintText: 'YYYY-MM-DD'),
+                  validator: (v) => (v == null || v.trim().isEmpty || DateTime.tryParse(v.trim()) == null) ? 'أدخل التاريخ بصيغة YYYY-MM-DD' : null),
+                TextFormField(controller: city, decoration: const InputDecoration(labelText: 'المدينة'),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل المدينة' : null),
+                TextFormField(controller: postal, keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'الرمز البريدي'),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'أدخل الرمز البريدي' : null),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(onPressed: () {
+              if (formKey.currentState?.validate() != true) return;
+              Navigator.pop(dialogContext, {
+                'first_name': first.text.trim(),
+                'last_name': last.text.trim(),
+                'date_of_birth': birth.text.trim(),
+                'city': city.text.trim(),
+                'postal_code': postal.text.trim(),
+              });
+            }, child: const Text('حفظ التعديلات')),
+          ],
+        ),
+      ),
+    );
+    first.dispose(); last.dispose(); city.dispose(); postal.dispose(); birth.dispose();
+    if (values == null) return;
+    setState(() => profileSaving = true);
+    try {
+      await Supabase.instance.client.from('profiles').update({
+        ...values,
+      }).eq('id', user.id).select('id').single();
+      await _loadProfile();
+      if (mounted) notice('تم تحديث بيانات حسابك بنجاح.');
+    } on PostgrestException catch (e) {
+      if (mounted) notice('تعذر حفظ البيانات: ${e.message}');
+    } catch (_) {
+      if (mounted) notice('تعذر حفظ البيانات الآن. حاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => profileSaving = false);
+    }
+  }
+
+  Future<void> _showAccountSettings() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('إعدادات الحساب', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ListTile(
+                leading: const Icon(Icons.lock_reset, color: brandBlue),
+                title: const Text('تغيير كلمة المرور'),
+                subtitle: const Text('سنرسل رابطاً آمناً إلى بريدك الإلكتروني'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  requestPasswordReset();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout, color: Colors.red),
+                title: const Text('تسجيل الخروج'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  signOut();
+                },
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
 
@@ -685,45 +827,157 @@ class _HomePageState extends State<HomePage> {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null && !authChoiceSelected) return welcomeScreen();
     if (user == null) return authFormScreen();
+    final firstName = profileData['first_name']?.toString() ?? '';
+    final lastName = profileData['last_name']?.toString() ?? '';
+    final fullName = '$firstName $lastName'.trim();
+    final referralCode = profileData['referral_code']?.toString() ?? '';
 
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('حسابي', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 16),
+    Widget accountTile(IconData icon, String title, String subtitle, VoidCallback onTap) =>
         Card(
           color: Colors.white,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Color(0xFFDDF4FF),
-              child: Icon(Icons.person, color: brandBlue),
+            leading: Icon(icon, color: brandBlue),
+            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(subtitle),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: onTap,
+          ),
+        );
+
+    return RefreshIndicator(
+      onRefresh: _loadProfile,
+      child: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Text('حسابي', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xFF071A33), Color(0xFF0756B8), Color(0xFF168BFF)],
+              ),
+              borderRadius: BorderRadius.circular(24),
             ),
-            title: Text(user.email ?? 'مستخدم Reward'),
-            subtitle: const Text('حساب Reward مسجل'),
+            child: Row(children: [
+              Container(
+                width: 58, height: 58,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.16),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const Icon(Icons.person_rounded, color: Colors.white, size: 32),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(fullName.isEmpty ? 'مرحباً بك في Reward' : fullName,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4),
+                Text(user.email ?? 'لا يوجد بريد إلكتروني',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              ])),
+              const Icon(Icons.verified_user_outlined, color: Color(0xFF8CE7FF)),
+            ]),
           ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          child: const ListTile(
-            leading: Icon(Icons.verified_user_outlined, color: Colors.green),
-            title: Text('تم تسجيل الدخول'),
-            subtitle: Text('يمكنك الآن استخدام خدمات Reward المتاحة.'),
+          const SizedBox(height: 18),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const Text('المعلومات الشخصية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            TextButton.icon(
+              onPressed: profileSaving ? null : _editProfile,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('تعديل'),
+            ),
+          ]),
+          if (profileLoading && !profileLoaded)
+            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+          else
+            Card(
+              color: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: Column(children: [
+                _profileInfoRow(Icons.person_outline, 'الاسم الشخصي', firstName.isEmpty ? 'غير محدد' : firstName),
+                const Divider(height: 1, indent: 58),
+                _profileInfoRow(Icons.badge_outlined, 'النسب', lastName.isEmpty ? 'غير محدد' : lastName),
+                const Divider(height: 1, indent: 58),
+                _profileInfoRow(Icons.email_outlined, 'البريد الإلكتروني', user.email ?? 'غير محدد'),
+                const Divider(height: 1, indent: 58),
+                _profileInfoRow(Icons.cake_outlined, 'تاريخ الازدياد', profileData['date_of_birth']?.toString() ?? 'غير محدد'),
+                const Divider(height: 1, indent: 58),
+                _profileInfoRow(Icons.location_city_outlined, 'المدينة', profileData['city']?.toString() ?? 'غير محدد'),
+                const Divider(height: 1, indent: 58),
+                _profileInfoRow(Icons.markunread_mailbox_outlined, 'الرمز البريدي', profileData['postal_code']?.toString() ?? 'غير محدد'),
+              ]),
+            ),
+          const SizedBox(height: 18),
+          const Text('إدارة الحساب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          accountTile(Icons.edit_note_rounded, 'تحديث البيانات', 'تعديل الاسم ومعلوماتك الشخصية', _editProfile),
+          accountTile(Icons.settings_outlined, 'الإعدادات', 'كلمة المرور وإدارة الجلسة', _showAccountSettings),
+          const SizedBox(height: 18),
+          const Text('الإحالة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Card(
+            color: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Row(children: [
+                  Icon(Icons.card_giftcard_rounded, color: brandBlue),
+                  SizedBox(width: 8),
+                  Text('كود دعوة الأصدقاء', style: TextStyle(fontWeight: FontWeight.w800)),
+                ]),
+                const SizedBox(height: 12),
+                if (referralCode.isEmpty)
+                  const Text('سيظهر كود الإحالة هنا عند تفعيل نظام الإحالة.')
+                else
+                  Row(children: [
+                    Expanded(child: SelectableText(referralCode,
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1.2))),
+                    IconButton(
+                      tooltip: 'نسخ الكود',
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: referralCode));
+                        if (mounted) notice('تم نسخ كود الإحالة.');
+                      },
+                      icon: const Icon(Icons.copy_rounded, color: brandBlue),
+                    ),
+                  ]),
+                const SizedBox(height: 6),
+                const Text('مكافأة الدعوة: 20 نقطة لك و15 نقطة للصديق بعد استيفاء الشروط.',
+                  style: TextStyle(color: Colors.black54, fontSize: 12)),
+              ]),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: signOut,
-          icon: const Icon(Icons.logout),
-          label: const Text('تسجيل الخروج'),
-        ),
-      ],
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: signOut,
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('تسجيل الخروج'),
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _profileInfoRow(IconData icon, String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    child: Row(children: [
+      Icon(icon, color: brandBlue, size: 20),
+      const SizedBox(width: 12),
+      Expanded(child: Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13))),
+      const SizedBox(width: 8),
+      Flexible(child: Text(value, textAlign: TextAlign.left,
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+    ]),
+  );
 
   Widget welcomeScreen() => LayoutBuilder(
     builder: (context, constraints) {
