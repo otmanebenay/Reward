@@ -263,10 +263,6 @@ class _HomePageState extends State<HomePage> {
   void notice(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
 
-  void addTestPoints() {
-    notice('المكافآت التجريبية متوقفة حالياً. ستُضاف النقاط إلى محفظتك بعد تفعيل نظام المهام.');
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -342,8 +338,8 @@ class _HomePageState extends State<HomePage> {
     ]),
     const SizedBox(height: 12),
     Row(children: [
-      Expanded(child: InkWell(onTap: addTestPoints,
-        child: taskCard(Icons.calendar_month, 'مكافأة تجريبية', 'أضف 10 نقاط اختبارية'))),
+      Expanded(child: InkWell(onTap: () => setState(() => tab = 1),
+        child: taskCard(Icons.calendar_month, 'المهام اليومية', 'اكتشف المهام المتاحة'))),
       const SizedBox(width: 12),
       Expanded(child: taskCard(Icons.people, 'ادع أصدقاءك', 'اربح مع أصدقائك')),
     ]),
