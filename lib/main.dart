@@ -45,6 +45,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int tab = 0;
   int points = 0;
+  int reservedPoints = 0;
   final entries = <Entry>[];
   final firstNameController = TextEditingController();
   final lastNameController = TextEditingController();
@@ -102,6 +103,7 @@ class _HomePageState extends State<HomePage> {
         } else {
           setState(() {
             points = 0;
+            reservedPoints = 0;
             entries.clear();
           });
         }
@@ -119,6 +121,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() {
         points = 0;
+        reservedPoints = 0;
         entries.clear();
       });
       return;
@@ -128,7 +131,7 @@ class _HomePageState extends State<HomePage> {
       final client = Supabase.instance.client;
       final wallet = await client
           .from('wallets')
-          .select('available_points')
+          .select('available_points,reserved_points')
           .eq('user_id', user.id)
           .maybeSingle();
       final transactions = await client
@@ -149,6 +152,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
       setState(() {
         points = (wallet?['available_points'] as num?)?.toInt() ?? 0;
+        reservedPoints = (wallet?['reserved_points'] as num?)?.toInt() ?? 0;
         entries
           ..clear()
           ..addAll(restored);
@@ -917,9 +921,12 @@ class _HomePageState extends State<HomePage> {
       gradient: const LinearGradient(colors: [Color(0xFF168BFF), Color(0xFF0756B8)]),
       borderRadius: BorderRadius.circular(24)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('رصيد نقاطك', style: TextStyle(color: Colors.white70)),
+      const Text('النقاط المتاحة', style: TextStyle(color: Colors.white70)),
       const SizedBox(height: 8),
       Text('$points نقطة', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 5),
+      Text('محجوز: $reservedPoints نقطة', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+
       const SizedBox(height: 12),
       OutlinedButton(onPressed: () => setState(() => tab = 2),
         style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
@@ -960,9 +967,11 @@ class _TopUpPageState extends State<TopUpPage> {
   void msg(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
   Future<void> refresh() async {
     try {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) return;
       final rows = await Supabase.instance.client.from('topup_requests')
         .select('id,operator,phone_number,amount_mad,points_reserved,status,created_at')
-        .order('created_at', ascending: false).limit(30);
+        .eq('user_id', userId).order('created_at', ascending: false).limit(30);
       if (mounted) setState(() => requests = rows);
     } catch (_) { if (mounted) msg('تعذر تحميل الطلبات.'); }
   }
@@ -974,7 +983,7 @@ class _TopUpPageState extends State<TopUpPage> {
         'p_operator':operator,'p_phone_number':phone.text.trim().replaceAll(' ', ''),'p_amount_mad':amount,
       });
       phone.clear();
-      msg('تم إرسال الطلب دون خصم النقاط.');
+      msg('تم إرسال الطلب وحجز نقاطه مؤقتاً في محفظتك.');
       await refresh();
     } on PostgrestException catch (e) { msg(e.message); }
     catch (_) { msg('تعذر إرسال الطلب.'); }
@@ -985,11 +994,22 @@ class _TopUpPageState extends State<TopUpPage> {
     if (s == 'processing') return 'قيد التنفيذ';
     if (s == 'completed') return 'مكتمل';
     if (s == 'rejected') return 'مرفوض';
+    if (s == 'cancelled') return 'ملغى';
     return s;
+  }
+  Future<void> cancelRequest(Map<String, dynamic> request) async {
+    setState(() => loading = true);
+    try {
+      await Supabase.instance.client.rpc('cancel_topup_request', params: {'p_request_id': request['id']});
+      msg('تم إلغاء الطلب وإرجاع نقاطه إلى رصيدك المتاح.');
+      await refresh();
+    } on PostgrestException catch (e) { msg(e.message); }
+    catch (_) { msg('تعذر إلغاء الطلب.'); }
+    finally { if (mounted) setState(() => loading = false); }
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')),
+    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')), 
     body: ListView(padding: const EdgeInsets.all(20), children: [
       Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1003,7 +1023,7 @@ class _TopUpPageState extends State<TopUpPage> {
           const SizedBox(height:12),
           TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'رقم الهاتف',hintText:'06XXXXXXXX',border:OutlineInputBorder())),
           const SizedBox(height:12),
-          Text('التكلفة: '+(amount*100).toString()+' نقطة. لا تخصم النقاط عند إرسال الطلب؛ تخصم بعد تأكيد التعبئة.'),
+          Text('التكلفة: '+(amount*100).toString()+' نقطة. سيتم حجزها عند إرسال الطلب، وتعود عند الإلغاء أو الرفض.'),
           const SizedBox(height:14),
           FilledButton(onPressed:loading?null:submit,child:loading?const CircularProgressIndicator():const Text('إرسال الطلب')),
         ]))),
