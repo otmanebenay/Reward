@@ -62,6 +62,7 @@ class _HomePageState extends State<HomePage> {
   bool createAccountMode = true;
   bool authChoiceSelected = false;
   bool isPasswordRecovery = false;
+  bool isRewardAdmin = false;
 
   @override
   void dispose() {
@@ -81,6 +82,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadWallet();
+    _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
         setState(() => isPasswordRecovery = true);
@@ -96,6 +98,7 @@ class _HomePageState extends State<HomePage> {
         setState(() {});
         if (data.session != null) {
           await _loadWallet();
+          await _checkRewardAdmin();
         } else {
           setState(() {
             points = 0;
@@ -153,6 +156,23 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {
       if (mounted) notice('تعذر تحميل المحفظة السحابية. تحقق من اتصال الإنترنت وحاول تحديث الصفحة.');
     }
+  }
+
+
+  Future<void> _checkRewardAdmin() async {
+    if (Supabase.instance.client.auth.currentUser == null) return;
+    try {
+      await Supabase.instance.client.rpc('admin_list_topup_requests');
+      if (mounted) setState(() => isRewardAdmin = true);
+    } catch (_) { if (mounted) setState(() => isRewardAdmin = false); }
+  }
+  Future<void> _openTopUp() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
+    await _loadWallet();
+  }
+  Future<void> _openAdminTopUps() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminTopUpsPage()));
+    await _loadWallet();
   }
 
   void notice(String message) => ScaffoldMessenger.of(context)
@@ -248,9 +268,16 @@ class _HomePageState extends State<HomePage> {
     Card(color: Colors.white, elevation: 0, child: ListTile(
       leading: const Icon(Icons.phone_android, color: brandBlue),
       title: const Text('اتصالات المغرب • Orange • inwi'),
-      subtitle: const Text('التعبئة الحقيقية لم تُفعّل بعد'),
+      subtitle: const Text('طلب تعبئة يدوية ابتداءً من 5 دراهم'),
       trailing: const Icon(Icons.chevron_left),
-      onTap: () => notice('خدمة التعبئة قيد الإعداد'),
+      onTap: _openTopUp,
+    )),
+    if (isRewardAdmin) Card(color: Colors.white, elevation: 0, child: ListTile(
+      leading: const Icon(Icons.admin_panel_settings, color: brandBlue),
+      title: const Text('إدارة طلبات التعبئة'),
+      subtitle: const Text('مراجعة الطلبات وتأكيد تنفيذ التعبئة'),
+      trailing: const Icon(Icons.chevron_left),
+      onTap: _openAdminTopUps,
     )),
     const SizedBox(height: 18), const PrototypeNote(),
   ]);
@@ -901,6 +928,135 @@ class _HomePageState extends State<HomePage> {
         Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         Text(subtitle, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       ])),
+  );
+}
+
+
+class TopUpPage extends StatefulWidget {
+  const TopUpPage({super.key});
+  @override
+  State<TopUpPage> createState() => _TopUpPageState();
+}
+class _TopUpPageState extends State<TopUpPage> {
+  static const operators = {'maroc_telecom':'اتصالات المغرب','orange':'Orange','inwi':'inwi'};
+  static const amounts = [5,10,20,30,50,100];
+  final phone = TextEditingController();
+  String operator = 'maroc_telecom';
+  int amount = 5;
+  bool loading = false;
+  List<dynamic> requests = [];
+  @override
+  void initState() { super.initState(); refresh(); }
+  @override
+  void dispose() { phone.dispose(); super.dispose(); }
+  void msg(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  Future<void> refresh() async {
+    try {
+      final rows = await Supabase.instance.client.from('topup_requests')
+        .select('id,operator,phone_number,amount_mad,points_reserved,status,created_at')
+        .order('created_at', ascending: false).limit(30);
+      if (mounted) setState(() => requests = rows);
+    } catch (_) { if (mounted) msg('تعذر تحميل الطلبات.'); }
+  }
+  Future<void> submit() async {
+    if (phone.text.trim().isEmpty) { msg('أدخل رقم الهاتف.'); return; }
+    setState(() => loading = true);
+    try {
+      await Supabase.instance.client.rpc('create_topup_request', params: {
+        'p_operator':operator,'p_phone_number':phone.text.trim().replaceAll(' ', ''),'p_amount_mad':amount,
+      });
+      phone.clear();
+      msg('تم إرسال الطلب دون خصم النقاط.');
+      await refresh();
+    } on PostgrestException catch (e) { msg(e.message); }
+    catch (_) { msg('تعذر إرسال الطلب.'); }
+    finally { if (mounted) setState(() => loading = false); }
+  }
+  String statusText(String s) {
+    if (s == 'pending') return 'قيد المراجعة';
+    if (s == 'processing') return 'قيد التنفيذ';
+    if (s == 'completed') return 'مكتمل';
+    if (s == 'rejected') return 'مرفوض';
+    return s;
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('شركة الاتصالات'),
+          DropdownButtonFormField<String>(value:operator, items:operators.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
+            onChanged:loading?null:(v){if(v!=null)setState(()=>operator=v);}),
+          const SizedBox(height:12),
+          const Text('مبلغ التعبئة'),
+          DropdownButtonFormField<int>(value:amount, items:amounts.map((v)=>DropdownMenuItem(value:v,child:Text(v.toString()+' دراهم — '+(v*100).toString()+' نقطة'))).toList(),
+            onChanged:loading?null:(v){if(v!=null)setState(()=>amount=v);}),
+          const SizedBox(height:12),
+          TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'رقم الهاتف',hintText:'06XXXXXXXX',border:OutlineInputBorder())),
+          const SizedBox(height:12),
+          Text('التكلفة: '+(amount*100).toString()+' نقطة. لا تخصم النقاط عند إرسال الطلب؛ تخصم بعد تأكيد التعبئة.'),
+          const SizedBox(height:14),
+          FilledButton(onPressed:loading?null:submit,child:loading?const CircularProgressIndicator():const Text('إرسال الطلب')),
+        ]))),
+      const SizedBox(height:20),
+      const Text('طلباتي السابقة',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),
+      if(requests.isEmpty) const Text('لا توجد طلبات بعد.')
+      else ...requests.map((r)=>Card(color:Colors.white,elevation:0,child:ListTile(
+        title:Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم'),
+        subtitle:Text(r['phone_number'].toString()+'\\n'+statusText(r['status'].toString())),
+        trailing:Text(r['points_reserved'].toString()+' نقطة'),
+      ))),
+    ]),
+  );
+}
+
+class AdminTopUpsPage extends StatefulWidget {
+  const AdminTopUpsPage({super.key});
+  @override
+  State<AdminTopUpsPage> createState() => _AdminTopUpsPageState();
+}
+class _AdminTopUpsPageState extends State<AdminTopUpsPage> {
+  List<dynamic> requests = [];
+  bool loading = false;
+  static const operators = {'maroc_telecom':'اتصالات المغرب','orange':'Orange','inwi':'inwi'};
+  @override
+  void initState(){super.initState();refresh();}
+  Future<void> refresh() async {
+    try { final rows=await Supabase.instance.client.rpc('admin_list_topup_requests'); if(mounted)setState(()=>requests=rows as List<dynamic>); }
+    catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر تحميل الطلبات أو لا توجد صلاحية المشرف.')));}
+  }
+  Future<void> finish(Map<String,dynamic> r,bool success) async {
+    setState(()=>loading=true);
+    try {
+      await Supabase.instance.client.rpc('admin_finish_topup',params:{
+        'p_request_id':r['id'],'p_success':success,'p_admin_note':null,
+      });
+      await refresh();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(success?'تم إكمال الطلب وخصم النقاط.':'تم رفض الطلب دون خصم.')));
+    } on PostgrestException catch(e) {if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.message)));}
+    catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذرت معالجة الطلب.')));}
+    finally{if(mounted)setState(()=>loading=false);}
+  }
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('إدارة طلبات التعبئة'),actions:[IconButton(onPressed:loading?null:refresh,icon:const Icon(Icons.refresh))]),
+    body:requests.isEmpty?const Center(child:Text('لا توجد طلبات حالياً.'))
+    :ListView(padding:const EdgeInsets.all(16),children:requests.map((raw){
+      final r=Map<String,dynamic>.from(raw as Map);
+      final pending=r['status']=='pending'||r['status']=='processing';
+      return Card(color:Colors.white,elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم',style:const TextStyle(fontWeight:FontWeight.w800)),
+        Text('الهاتف: '+r['phone_number'].toString()),
+        Text('النقاط عند النجاح: '+r['points_reserved'].toString()),
+        Text('الحالة: '+r['status'].toString()),
+        if(pending) Row(children:[
+          Expanded(child:OutlinedButton(onPressed:loading?null:()=>finish(r,false),child:const Text('رفض الطلب'))),
+          const SizedBox(width:8),
+          Expanded(child:FilledButton(onPressed:loading?null:()=>finish(r,true),child:const Text('تأكيد التعبئة'))),
+        ]),
+      ])));
+    }).toList()),
   );
 }
 
