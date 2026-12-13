@@ -215,6 +215,14 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _refreshAccount() async {
+    await Future.wait([
+      _loadProfile(),
+      _loadReferralStats(),
+      _loadWallet(),
+    ]);
+  }
+
   Future<void> _loadReferralStats() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
@@ -863,7 +871,8 @@ class _HomePageState extends State<HomePage> {
     final fullName = '$firstName $lastName'.trim();
     final referralCode = profileData['referral_code']?.toString() ?? '';
     final rewardedReferrals = myReferrals.where((r) => r['status'] == 'rewarded').length;
-    final pendingReferrals = myReferrals.where((r) => r['status'] == 'pending').length;
+    final pendingReferrals = myReferrals.where((r) => r['status'] == 'pending' || r['status'] == 'qualified').length;
+    final rejectedReferrals = myReferrals.where((r) => r['status'] == 'rejected').length;
 
     Widget accountTile(IconData icon, String title, String subtitle, VoidCallback onTap) =>
         Card(
@@ -880,7 +889,7 @@ class _HomePageState extends State<HomePage> {
         );
 
     return RefreshIndicator(
-      onRefresh: _loadProfile,
+      onRefresh: _refreshAccount,
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
@@ -989,12 +998,18 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 if (referralsLoading)
                   const LinearProgressIndicator(minHeight: 2)
-                else
+                else ...[
                   Row(children: [
                     Expanded(child: _referralStat('إحالات ناجحة', rewardedReferrals, Icons.check_circle_outline_rounded)),
                     const SizedBox(width: 10),
                     Expanded(child: _referralStat('قيد التأهيل', pendingReferrals, Icons.hourglass_bottom_rounded)),
                   ]),
+                  if (rejectedReferrals > 0) ...[
+                    const SizedBox(height: 8),
+                    Text('إحالات غير مؤهلة: $rejectedReferrals',
+                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  ],
+                ],
               ]),
             ),
           ),
