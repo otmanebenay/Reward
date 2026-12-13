@@ -64,6 +64,10 @@ class _HomePageState extends State<HomePage> {
   bool authChoiceSelected = false;
   bool isPasswordRecovery = false;
   bool isRewardAdmin = false;
+  bool tasksLoading = false;
+  bool taskSubmitting = false;
+  List<Map<String, dynamic>> availableTasks = [];
+  final Map<String, Map<String, dynamic>> latestTaskCompletions = {};
 
   @override
   void dispose() {
@@ -83,6 +87,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadWallet();
+    _loadTasks();
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
@@ -99,12 +104,15 @@ class _HomePageState extends State<HomePage> {
         setState(() {});
         if (data.session != null) {
           await _loadWallet();
+          await _loadTasks();
           await _checkRewardAdmin();
         } else {
           setState(() {
             points = 0;
             reservedPoints = 0;
             entries.clear();
+            availableTasks.clear();
+            latestTaskCompletions.clear();
           });
         }
       }
@@ -162,6 +170,79 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+
+  Future<void> _loadTasks() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() {
+        availableTasks = [];
+        latestTaskCompletions.clear();
+      });
+      return;
+    }
+    if (mounted) setState(() => tasksLoading = true);
+    try {
+      final client = Supabase.instance.client;
+      final taskRows = await client
+          .from('tasks')
+          .select('id,title_ar,description_ar,task_type,reward_points,daily_limit')
+          .eq('is_active', true)
+          .order('created_at', ascending: false);
+      final completionRows = await client
+          .from('task_completions')
+          .select('task_id,status,completed_at')
+          .eq('user_id', user.id)
+          .order('completed_at', ascending: false);
+      final latest = <String, Map<String, dynamic>>{};
+      for (final raw in completionRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final id = row['task_id']?.toString();
+        if (id != null && !latest.containsKey(id)) latest[id] = row;
+      }
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      setState(() {
+        availableTasks = taskRows
+            .map((row) => Map<String, dynamic>.from(row as Map))
+            .toList();
+        latestTaskCompletions
+          ..clear()
+          ..addAll(latest);
+      });
+    } catch (_) {
+      if (mounted) notice('تعذر تحميل المهام الآن. حاول تحديث الصفحة.');
+    } finally {
+      if (mounted) setState(() => tasksLoading = false);
+    }
+  }
+
+  Future<void> _submitTask(String taskId) async {
+    if (taskSubmitting) return;
+    setState(() => taskSubmitting = true);
+    try {
+      await Supabase.instance.client.rpc(
+        'submit_task_completion',
+        params: {'p_task_id': taskId},
+      );
+      await _loadTasks();
+      await _loadWallet();
+      if (mounted) notice('تم تسجيل إنجاز المهمة والتحقق منه حسب نوعها.');
+    } on PostgrestException catch (e) {
+      if (mounted) {
+        final message = e.message.toLowerCase();
+        if (message.contains('task_limit_reached') || e.code == '23505') {
+          notice('لقد حصلت على مكافأة هذه المهمة بالفعل ضمن الفترة المسموحة.');
+        } else if (message.contains('task_not_available') || e.code == 'P0002') {
+          notice('هذه المهمة لم تعد متاحة.');
+        } else {
+          notice('تعذر تسجيل المهمة. حاول مرة أخرى لاحقاً.');
+        }
+      }
+    } catch (_) {
+      if (mounted) notice('تعذر الاتصال بالخادم. لم تتم إضافة أي نقاط.');
+    } finally {
+      if (mounted) setState(() => taskSubmitting = false);
+    }
+  }
 
   Future<void> _checkRewardAdmin() async {
     if (Supabase.instance.client.auth.currentUser == null) return;
@@ -286,20 +367,106 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 18), const PrototypeNote(),
   ]);
 
-  Widget tasks() => ListView(padding: const EdgeInsets.all(20), children: [
-    const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-    const SizedBox(height: 12),
-    ListTile(tileColor: Colors.white, leading: const Icon(Icons.calendar_month, color: brandBlue),
-      title: const Text('مكافأة تجريبية'), subtitle: const Text('اضغط لإضافة 10 نقاط اختبارية'),
-      onTap: addTestPoints),
-    const ListTile(tileColor: Colors.white, leading: Icon(Icons.play_circle, color: brandBlue),
-      title: Text('مشاهدة الفيديو'), subtitle: Text('ستتوفر بعد ربط شبكة إعلانات معتمدة')),
-    const ListTile(tileColor: Colors.white, leading: Icon(Icons.assignment, color: brandBlue),
-      title: Text('استطلاع الرأي'), subtitle: Text('ستتوفر بعد ربط مزود الاستطلاعات')),
-    const ListTile(tileColor: Colors.white, leading: Icon(Icons.people, color: brandBlue),
-      title: Text('دعوة الأصدقاء'), subtitle: Text('نظام الإحالات قيد التطوير')),
-    const SizedBox(height: 16), PrototypeNote(),
-  ]);
+  Widget tasks() => RefreshIndicator(
+    onRefresh: _loadTasks,
+    child: ListView(padding: const EdgeInsets.all(20), children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        IconButton(onPressed: tasksLoading ? null : _loadTasks,
+          icon: const Icon(Icons.refresh_rounded)),
+      ]),
+      const SizedBox(height: 8),
+      const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
+      const SizedBox(height: 16),
+      if (tasksLoading && availableTasks.isEmpty)
+        const Center(child: Padding(padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator()))
+      else if (availableTasks.isEmpty)
+        const Card(color: Colors.white, elevation: 0,
+          child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
+            Icon(Icons.assignment_outlined, size: 42, color: brandBlue),
+            SizedBox(height: 10),
+            Text('لا توجد مهام متاحة حالياً',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+            SizedBox(height: 6),
+            Text('ستظهر المهام هنا عند تفعيلها.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.black54)),
+          ])))
+      else
+        ...availableTasks.map((task) {
+          final taskId = task['id'].toString();
+          final type = task['task_type']?.toString() ?? '';
+          final completion = latestTaskCompletions[taskId];
+          final status = completion?['status']?.toString();
+          final completedAt = completion == null
+              ? null
+              : DateTime.tryParse(completion['completed_at']?.toString() ?? '')?.toLocal();
+          final now = DateTime.now();
+          final completedToday = completedAt != null &&
+              completedAt.year == now.year &&
+              completedAt.month == now.month &&
+              completedAt.day == now.day;
+          final isDaily = type == 'daily';
+          final pending = status == 'pending';
+          final approved = status == 'approved' && (!isDaily || completedToday);
+          final canClaim = isDaily && !pending && !approved;
+          final statusText = pending
+              ? 'قيد التحقق'
+              : approved
+                  ? (isDaily ? 'تم اليوم' : 'مكتملة')
+                  : status == 'rejected'
+                      ? 'مرفوضة — يمكنك المحاولة لاحقاً'
+                      : 'متاحة';
+          final typeText = isDaily ? 'مهمة يومية' :
+              type == 'video' ? 'مشاهدة إعلان' :
+              type == 'survey' ? 'استطلاع' :
+              type == 'offer' ? 'عرض' : 'تحدٍ';
+          return Card(
+            color: Colors.white,
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text(task['title_ar']?.toString() ?? 'مهمة',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                  Text('+ ${task['reward_points']} نقطة',
+                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w800)),
+                ]),
+                const SizedBox(height: 5),
+                Text(task['description_ar']?.toString() ?? typeText,
+                  style: const TextStyle(color: Colors.black54)),
+                const SizedBox(height: 10),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text(typeText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  Text(statusText, style: TextStyle(fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: pending ? Colors.orange : approved ? Colors.green : Colors.blueGrey)),
+                ]),
+                const SizedBox(height: 10),
+                if (canClaim)
+                  FilledButton.icon(
+                    onPressed: taskSubmitting ? null : () => _submitTask(taskId),
+                    icon: const Icon(Icons.verified_outlined),
+                    label: const Text('تحقق واحصل على المكافأة'),
+                  )
+                else if (pending)
+                  const OutlinedButton(onPressed: null,
+                    child: Text('بانتظار التحقق'))
+                else if (approved)
+                  const OutlinedButton(onPressed: null,
+                    child: Text('تم استلام المكافأة'))
+                else
+                  const OutlinedButton(onPressed: null,
+                    child: Text('يتطلب ربط مزود تحقق موثوق')),
+              ]),
+            ),
+          );
+        }),
+    ]),
+  );
 
   Widget wallet() => ListView(padding: const EdgeInsets.all(20), children: [
     const Text('المحفظة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
