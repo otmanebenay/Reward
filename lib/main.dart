@@ -300,6 +300,14 @@ class _HomePageState extends State<HomePage> {
   Widget wallet() => ListView(padding: const EdgeInsets.all(20), children: [
     const Text('المحفظة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
     const SizedBox(height: 16), balanceCard(), const SizedBox(height: 24),
+    Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+      _walletAmountRow('النقاط المتاحة', points, Colors.green),
+      const Divider(),
+      _walletAmountRow('النقاط المحجوزة', reservedPoints, Colors.orange),
+      const Divider(),
+      _walletAmountRow('إجمالي النقاط', points + reservedPoints, brandBlue),
+    ]))),
+    const SizedBox(height: 18),
     const Text('سجل النقاط', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
     const SizedBox(height: 10),
     if (entries.isEmpty)
@@ -1004,7 +1012,7 @@ class _TopUpPageState extends State<TopUpPage> {
       if(requests.isEmpty) const Text('لا توجد طلبات بعد.')
       else ...requests.map((r)=>Card(color:Colors.white,elevation:0,child:ListTile(
         title:Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم'),
-        subtitle:Text(r['phone_number'].toString()+'\\n'+statusText(r['status'].toString())),
+        subtitle:Text(r['phone_number'].toString()+'\n'+statusText(r['status'].toString())),
         trailing:Text(r['points_reserved'].toString()+' نقطة'),
       ))),
     ]),
