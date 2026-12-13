@@ -54,6 +54,7 @@ class _HomePageState extends State<HomePage> {
   final postalCodeController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  final referralCodeController = TextEditingController();
   final newPasswordController = TextEditingController();
   final confirmNewPasswordController = TextEditingController();
   static const moroccanCities = <String>['الرباط','سلا','تمارة','الدار البيضاء','المحمدية','القنيطرة','فاس','مكناس','طنجة','تطوان','شفشاون','الحسيمة','وجدة','الناظور','بركان','تاوريرت','مراكش','آسفي','الصويرة','أكادير','إنزكان','تارودانت','تيزنيت','ورزازات','العيون','الداخلة','بني ملال','خريبكة','سطات','الجديدة','آسفي','الرشيدية','كلميم','الفقيه بن صالح','تازة','جرسيف','خنيفرة','إفران','سيدي قاسم','سيدي سليمان','اليوسفية','بنجرير','قلعة السراغنة'];
@@ -69,6 +70,8 @@ class _HomePageState extends State<HomePage> {
   bool profileSaving = false;
   bool profileLoaded = false;
   Map<String, dynamic> profileData = {};
+  List<Map<String, dynamic>> myReferrals = [];
+  bool referralsLoading = false;
   bool tasksLoading = false;
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
@@ -83,6 +86,7 @@ class _HomePageState extends State<HomePage> {
     postalCodeController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
+    referralCodeController.dispose();
     newPasswordController.dispose();
     confirmNewPasswordController.dispose();
     super.dispose();
@@ -93,6 +97,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadWallet();
     _loadProfile();
+    _loadReferralStats();
     _loadTasks();
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
@@ -111,6 +116,7 @@ class _HomePageState extends State<HomePage> {
         if (data.session != null) {
           await _loadWallet();
           await _loadProfile();
+          await _loadReferralStats();
           await _loadTasks();
           await _checkRewardAdmin();
         } else {
@@ -120,6 +126,7 @@ class _HomePageState extends State<HomePage> {
             entries.clear();
             profileData.clear();
             profileLoaded = false;
+            myReferrals.clear();
             availableTasks.clear();
             latestTaskCompletions.clear();
           });
@@ -205,6 +212,28 @@ class _HomePageState extends State<HomePage> {
       if (mounted) notice('تعذر تحميل بيانات الحساب. حاول تحديث الصفحة.');
     } finally {
       if (mounted) setState(() => profileLoading = false);
+    }
+  }
+
+  Future<void> _loadReferralStats() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => myReferrals = []);
+      return;
+    }
+    if (mounted) setState(() => referralsLoading = true);
+    try {
+      final rows = await Supabase.instance.client
+          .from('referrals')
+          .select('id,status,created_at')
+          .eq('inviter_id', user.id)
+          .order('created_at', ascending: false);
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      setState(() => myReferrals = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList());
+    } catch (_) {
+      if (mounted) setState(() => myReferrals = []);
+    } finally {
+      if (mounted) setState(() => referralsLoading = false);
     }
   }
 
@@ -695,6 +724,7 @@ class _HomePageState extends State<HomePage> {
             'date_of_birth': '${selectedBirthDate!.year.toString().padLeft(4, '0')}-${selectedBirthDate!.month.toString().padLeft(2, '0')}-${selectedBirthDate!.day.toString().padLeft(2, '0')}',
             'city': selectedCity!,
             'postal_code': postalCodeController.text.trim(),
+            'referral_code': referralCodeController.text.trim().toUpperCase(),
           },
         );
         if (!mounted) return;
@@ -832,6 +862,8 @@ class _HomePageState extends State<HomePage> {
     final lastName = profileData['last_name']?.toString() ?? '';
     final fullName = '$firstName $lastName'.trim();
     final referralCode = profileData['referral_code']?.toString() ?? '';
+    final rewardedReferrals = myReferrals.where((r) => r['status'] == 'rewarded').length;
+    final pendingReferrals = myReferrals.where((r) => r['status'] == 'pending').length;
 
     Widget accountTile(IconData icon, String title, String subtitle, VoidCallback onTap) =>
         Card(
@@ -954,6 +986,15 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 6),
                 const Text('مكافأة الدعوة: 20 نقطة لك و15 نقطة للصديق بعد استيفاء الشروط.',
                   style: TextStyle(color: Colors.black54, fontSize: 12)),
+                const SizedBox(height: 12),
+                if (referralsLoading)
+                  const LinearProgressIndicator(minHeight: 2)
+                else
+                  Row(children: [
+                    Expanded(child: _referralStat('إحالات ناجحة', rewardedReferrals, Icons.check_circle_outline_rounded)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _referralStat('قيد التأهيل', pendingReferrals, Icons.hourglass_bottom_rounded)),
+                  ]),
               ]),
             ),
           ),
@@ -967,6 +1008,22 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+
+  Widget _referralStat(String label, int value, IconData icon) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF2F7FF),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(children: [
+      Icon(icon, color: brandBlue, size: 20),
+      const SizedBox(width: 8),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$value', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+      ])),
+    ]),
+  );
 
   Widget _profileInfoRow(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -1282,6 +1339,17 @@ class _HomePageState extends State<HomePage> {
                 controller: postalCodeController,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'الرمز البريدي', prefixIcon: Icon(Icons.markunread_mailbox_outlined)),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: referralCodeController,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'كود الإحالة (اختياري)',
+                  helperText: 'أدخل كود الشخص الذي دعاك إن وجد',
+                  prefixIcon: Icon(Icons.card_giftcard_outlined),
+                ),
               ),
             ],
             const SizedBox(height: 14),
