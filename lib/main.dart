@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
@@ -222,6 +223,27 @@ class _HomePageState extends State<HomePage> {
       _loadReferralStats(),
       _loadWallet(),
     ]);
+  }
+
+  Future<void> _inviteFriends() async {
+    if (profileLoading) return;
+    var code = profileData['referral_code']?.toString().trim() ?? '';
+    if (code.isEmpty) {
+      await _loadProfile();
+      code = profileData['referral_code']?.toString().trim() ?? '';
+    }
+    if (!mounted) return;
+    if (code.isEmpty) {
+      notice('تعذر العثور على كود الدعوة. حدّث بيانات الحساب وحاول مجدداً.');
+      return;
+    }
+    final message = 'انضم إلى تطبيق Reward واجمع النقاط واستبدلها بتعبئة رصيد هاتفك!\\n'
+        'استخدم كود الدعوة الخاص بي عند التسجيل: $code';
+    try {
+      await Share.share(message, subject: 'دعوة للانضمام إلى Reward');
+    } catch (_) {
+      if (mounted) notice('تعذرت مشاركة الدعوة. حاول مرة أخرى.');
+    }
   }
 
   Future<void> _loadReferralStats() async {
@@ -528,7 +550,11 @@ class _HomePageState extends State<HomePage> {
       Expanded(child: InkWell(onTap: () => setState(() => tab = 1),
         child: taskCard(Icons.calendar_month, 'المهام اليومية', 'اكتشف المهام المتاحة'))),
       const SizedBox(width: 12),
-      Expanded(child: taskCard(Icons.people, 'ادع أصدقاءك', 'اربح مع أصدقائك')),
+      Expanded(child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _inviteFriends,
+        child: taskCard(Icons.people, 'ادع أصدقاءك', 'اربح مع أصدقائك'),
+      )),
     ]),
     const SizedBox(height: 24),
     const Text('تعبئة رصيد الهاتف', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
