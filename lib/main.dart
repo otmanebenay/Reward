@@ -72,6 +72,7 @@ class _HomePageState extends State<HomePage> {
   Map<String, dynamic> profileData = {};
   List<Map<String, dynamic>> myReferrals = [];
   bool referralsLoading = false;
+  bool referralLoadFailed = false;
   bool tasksLoading = false;
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
@@ -226,7 +227,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadReferralStats() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
-      if (mounted) setState(() => myReferrals = []);
+      if (mounted) setState(() {
+        myReferrals = [];
+        referralLoadFailed = false;
+      });
       return;
     }
     if (mounted) setState(() => referralsLoading = true);
@@ -237,9 +241,12 @@ class _HomePageState extends State<HomePage> {
           .eq('inviter_id', user.id)
           .order('created_at', ascending: false);
       if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
-      setState(() => myReferrals = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList());
+      setState(() {
+        myReferrals = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+        referralLoadFailed = false;
+      });
     } catch (_) {
-      if (mounted) setState(() => myReferrals = []);
+      if (mounted) setState(() => referralLoadFailed = true);
     } finally {
       if (mounted) setState(() => referralsLoading = false);
     }
@@ -1004,6 +1011,55 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(width: 10),
                     Expanded(child: _referralStat('قيد التأهيل', pendingReferrals, Icons.hourglass_bottom_rounded)),
                   ]),
+                  if (referralLoadFailed) ...[
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      const Expanded(child: Text('تعذر تحميل الإحالات. تحقق من الاتصال ثم أعد المحاولة.',
+                        style: TextStyle(color: Colors.red, fontSize: 12))),
+                      IconButton(
+                        tooltip: 'إعادة تحميل الإحالات',
+                        onPressed: _loadReferralStats,
+                        icon: const Icon(Icons.refresh_rounded, color: brandBlue),
+                      ),
+                    ]),
+                  ] else if (myReferrals.isEmpty) ...[
+                    const SizedBox(height: 10),
+                    const Text('لا توجد إحالات حتى الآن.',
+                      style: TextStyle(color: Colors.black54, fontSize: 12)),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF7FAFF),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(children: [
+                        const Icon(Icons.history_rounded, color: brandBlue),
+                        const SizedBox(width: 10),
+                        Expanded(child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('آخر إحالة',
+                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                            const SizedBox(height: 4),
+                            Text(
+                              myReferrals.first['status'] == 'rewarded' ? 'ناجحة ومكافأتها صُرفت' :
+                              myReferrals.first['status'] == 'pending' ? 'قيد التأهيل' :
+                              myReferrals.first['status'] == 'qualified' ? 'تم التأهيل' :
+                              myReferrals.first['status'] == 'rejected' ? 'غير مؤهلة' : 'الحالة: ${myReferrals.first['status']}',
+                              style: const TextStyle(fontSize: 12, color: Colors.black54),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              (DateTime.tryParse(myReferrals.first['created_at']?.toString() ?? '')?.toLocal().toString() ?? '').split('.').first,
+                              style: const TextStyle(fontSize: 11, color: Colors.black45),
+                            ),
+                          ],
+                        )),
+                      ]),
+                    ),
+                  ],
                   if (rejectedReferrals > 0) ...[
                     const SizedBox(height: 8),
                     Text('إحالات غير مؤهلة: $rejectedReferrals',
