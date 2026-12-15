@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
 const supabasePublishableKey = 'sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS';
@@ -460,6 +461,36 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => isRewardAdmin = true);
     } catch (_) { if (mounted) setState(() => isRewardAdmin = false); }
   }
+  Future<void> _openOfferwall() async {
+    try {
+      final response = await Supabase.instance.client.functions.invoke('offerwall-gg-link');
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['url'] is! String) {
+        final message = data is Map ? data['message']?.toString() : null;
+        notice(message ?? 'تعذر فتح العروض الآن. حاول لاحقاً.');
+        return;
+      }
+      final uri = Uri.tryParse(data['url'] as String);
+      if (uri == null || uri.host != 'offerwall.gg') {
+        notice('تعذر إنشاء رابط آمن للعروض.');
+        return;
+      }
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) notice('تعذر فتح صفحة العروض على هذا الجهاز.');
+    } on FunctionException catch (e) {
+      if (mounted) {
+        final details = e.details;
+        if (details is Map && details['error'] == 'daily_offer_limit_reached') {
+          notice('لقد أكملت الحد اليومي وهو 5 عروض. عُد غداً.');
+        } else {
+          notice('تعذر الاتصال بخدمة العروض. حاول مجدداً.');
+        }
+      }
+    } catch (_) {
+      if (mounted) notice('تعذر فتح العروض الآن. تحقق من اتصال الإنترنت.');
+    }
+  }
+
   Future<void> _openTopUp() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
@@ -586,6 +617,22 @@ class _HomePageState extends State<HomePage> {
       ]),
       const SizedBox(height: 8),
       const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
+      const SizedBox(height: 14),
+      Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE7F2FF),
+            child: Icon(Icons.card_giftcard_rounded, color: brandBlue),
+          ),
+          title: const Text('عروض ومكافآت إضافية',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('افتح Offerwall.GG واكسب نقاطاً عند إكمال العروض والتحقق منها.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openOfferwall,
+        ),
+      ),
       const SizedBox(height: 16),
       if (tasksLoading && availableTasks.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32),
