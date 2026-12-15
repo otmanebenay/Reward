@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 const supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
 const supabasePublishableKey = 'sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS';
@@ -475,8 +476,9 @@ class _HomePageState extends State<HomePage> {
         notice('تعذر إنشاء رابط آمن للعروض.');
         return;
       }
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) notice('تعذر فتح صفحة العروض على هذا الجهاز.');
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => OfferwallWebViewPage(uri: uri),
+      ));
     } on FunctionException catch (e) {
       if (mounted) {
         final details = e.details;
@@ -1577,6 +1579,132 @@ class _HomePageState extends State<HomePage> {
         Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         Text(subtitle, style: const TextStyle(color: Colors.black54, fontSize: 12)),
       ])),
+  );
+}
+
+
+
+class OfferwallWebViewPage extends StatefulWidget {
+  const OfferwallWebViewPage({super.key, required this.uri});
+  final Uri uri;
+
+  @override
+  State<OfferwallWebViewPage> createState() => _OfferwallWebViewPageState();
+}
+
+class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
+  late final WebViewController controller;
+  int progress = 0;
+  bool loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFFF8F6FC))
+      ..setNavigationDelegate(NavigationDelegate(
+        onProgress: (value) {
+          if (mounted) setState(() => progress = value);
+        },
+        onPageStarted: (_) {
+          if (mounted) setState(() => loadFailed = false);
+        },
+        onWebResourceError: (error) {
+          if (error.isForMainFrame == true && mounted) {
+            setState(() => loadFailed = true);
+          }
+        },
+        onNavigationRequest: (request) {
+          final target = Uri.tryParse(request.url);
+          if (target == null) return NavigationDecision.prevent;
+          if (target.scheme == 'https' || target.scheme == 'http') {
+            return NavigationDecision.navigate;
+          }
+          unawaited(launchUrl(target, mode: LaunchMode.externalApplication));
+          return NavigationDecision.prevent;
+        },
+      ))
+      ..loadRequest(widget.uri);
+  }
+
+  Future<void> _goBack() async {
+    if (await controller.canGoBack()) {
+      await controller.goBack();
+    } else if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('عروض ومكافآت'),
+        leading: IconButton(
+          tooltip: 'رجوع',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _goBack,
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'تحديث',
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              setState(() {
+                progress = 0;
+                loadFailed = false;
+              });
+              controller.reload();
+            },
+          ),
+        ],
+        bottom: progress < 100
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(3),
+                child: LinearProgressIndicator(value: progress / 100),
+              )
+            : null,
+      ),
+      body: Stack(
+        children: [
+          WebViewWidget(controller: controller),
+          if (loadFailed)
+            Center(
+              child: Card(
+                margin: const EdgeInsets.all(24),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.wifi_off, size: 40, color: brandBlue),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'تعذر تحميل صفحة العروض. تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            loadFailed = false;
+                            progress = 0;
+                          });
+                          controller.reload();
+                        },
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('إعادة المحاولة'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 }
 
