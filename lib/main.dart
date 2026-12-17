@@ -493,6 +493,27 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openTplayad() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      notice('يرجى تسجيل الدخول أولاً لفتح عروض TPlayAd.');
+      return;
+    }
+    try {
+      // TPlayAd placement ID from the configured server-side postback.
+      // Pass the authenticated Supabase user UUID as the stable publisher user ID.
+      final uri = Uri.https(
+        'app.tplayad.com',
+        '/app/iframe/10131/${user.id}',
+      );
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => OfferwallWebViewPage(uri: uri),
+      ));
+    } catch (_) {
+      if (mounted) notice('تعذر فتح عروض TPlayAd الآن. حاول مرة أخرى.');
+    }
+  }
+
   Future<void> _openTopUp() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
@@ -633,6 +654,21 @@ class _HomePageState extends State<HomePage> {
           subtitle: const Text('افتح Offerwall.GG واكسب نقاطاً عند إكمال العروض والتحقق منها.'),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: _openOfferwall,
+        ),
+      ),
+      Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE7F2FF),
+            child: Icon(Icons.monetization_on_rounded, color: brandBlue),
+          ),
+          title: const Text('عروض TPlayAd',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('اكتشف عروضاً إضافية واكسب نقاطاً بعد إكمالها والتحقق منها.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openTplayad,
         ),
       ),
       const SizedBox(height: 16),
