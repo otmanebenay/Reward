@@ -1879,9 +1879,7 @@ class _TopUpPageState extends State<TopUpPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('طلب تعبئة الهاتف'), actions: [
-      IconButton(tooltip: 'تحديث الطلبات', onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh_rounded)),
-    ]), 
+    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1946,7 +1944,7 @@ class _AdminTopUpsPageState extends State<AdminTopUpsPage> {
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('إدارة طلبات التعبئة'),actions:[IconButton(tooltip:'تحديث الطلبات',onPressed:loading?null:refresh,icon:const Icon(Icons.refresh))]),
+    appBar:AppBar(title:const Text('إدارة طلبات التعبئة')),
     body:requests.isEmpty?const Center(child:Text('لا توجد طلبات حالياً.'))
     :ListView(padding:const EdgeInsets.all(16),children:requests.map((raw){
       final r=Map<String,dynamic>.from(raw as Map);
