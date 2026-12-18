@@ -514,6 +514,29 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openCpxResearch() async {
+    try {
+      final response = await Supabase.instance.client.functions.invoke('cpx-research-link');
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['url'] is! String) {
+        notice('خدمة الاستبيانات غير مهيأة حالياً. حاول لاحقاً.');
+        return;
+      }
+      final uri = Uri.tryParse(data['url'] as String);
+      if (uri == null || uri.host != 'offers.cpx-research.com') {
+        notice('تعذر إنشاء رابط آمن لاستبيانات CPX.');
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => OfferwallWebViewPage(uri: uri),
+      ));
+    } on FunctionException {
+      if (mounted) notice('تعذر الاتصال بخدمة CPX Research. حاول مجدداً.');
+    } catch (_) {
+      if (mounted) notice('تعذر فتح الاستبيانات الآن. تحقق من اتصال الإنترنت.');
+    }
+  }
+
   Future<void> _openTopUp() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
@@ -654,6 +677,21 @@ class _HomePageState extends State<HomePage> {
           subtitle: const Text('افتح Offerwall.GG واكسب نقاطاً عند إكمال العروض والتحقق منها.'),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: _openOfferwall,
+        ),
+      ),
+      Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE7F2FF),
+            child: Icon(Icons.poll_rounded, color: brandBlue),
+          ),
+          title: const Text('استبيانات CPX Research',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('أكمل الاستبيانات واكسب نقاطاً بعد تأكيدها.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openCpxResearch,
         ),
       ),
       Card(
