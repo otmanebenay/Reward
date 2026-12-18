@@ -50,6 +50,7 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   int points = 0;
   int reservedPoints = 0;
+  bool notificationsLoading = false;
   final entries = <Entry>[];
   final firstNameController = TextEditingController();
   final lastNameController = TextEditingController();
@@ -514,6 +515,29 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openCpxResearch() async {
+    try {
+      final response = await Supabase.instance.client.functions.invoke('cpx-research-link');
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['url'] is! String) {
+        notice('خدمة الاستبيانات غير مهيأة حالياً. حاول لاحقاً.');
+        return;
+      }
+      final uri = Uri.tryParse(data['url'] as String);
+      if (uri == null || uri.host != 'offers.cpx-research.com') {
+        notice('تعذر إنشاء رابط آمن لاستبيانات CPX.');
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => OfferwallWebViewPage(uri: uri),
+      ));
+    } on FunctionException {
+      if (mounted) notice('تعذر الاتصال بخدمة CPX Research. حاول مجدداً.');
+    } catch (_) {
+      if (mounted) notice('تعذر فتح الاستبيانات الآن. تحقق من اتصال الإنترنت.');
+    }
+  }
+
   Future<void> _openTopUp() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
@@ -525,6 +549,38 @@ class _HomePageState extends State<HomePage> {
 
   void notice(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _openSupportCenter() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportCenterPage()));
+  }
+
+  Future<void> _openRewardStore() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RewardStorePage()));
+    await _loadWallet();
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const NotificationsPage(),
+    ));
+  }
+
+  Future<void> _refreshCurrentTab() async {
+    switch (tab) {
+      case 0:
+        await Future.wait([_loadWallet(), _loadProfile(), _loadReferralStats(), _loadTasks()]);
+        break;
+      case 1:
+        await _loadTasks();
+        break;
+      case 2:
+        await _loadWallet();
+        break;
+      case 3:
+        await _refreshAccount();
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -566,8 +622,18 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           backgroundColor: background,
           title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
-          actions: [IconButton(onPressed: () => notice('لا توجد إشعارات جديدة'),
-            icon: const Icon(Icons.notifications_none_rounded))],
+          actions: [
+            IconButton(
+              tooltip: 'تحديث البيانات',
+              onPressed: _refreshCurrentTab,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            IconButton(
+              tooltip: 'الإشعارات',
+              onPressed: _openNotifications,
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+          ],
         ),
         body: SafeArea(child: IndexedStack(index: tab, children: pages)),
         bottomNavigationBar: NavigationBar(
@@ -627,6 +693,19 @@ class _HomePageState extends State<HomePage> {
       trailing: const Icon(Icons.chevron_left),
       onTap: _openAdminTopUps,
     )),
+
+    Card(color: Colors.white, elevation: 0, child: ListTile(
+      leading: const CircleAvatar(backgroundColor: Color(0xFFE7F2FF), child: Icon(Icons.storefront_outlined, color: brandBlue)),
+      title: const Text('متجر النقاط', style: TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: const Text('استبدل نقاطك بمكافآت متاحة وتابع طلباتك'),
+      trailing: const Icon(Icons.chevron_left_rounded), onTap: _openRewardStore,
+    )),
+    Card(color: Colors.white, elevation: 0, child: ListTile(
+      leading: const CircleAvatar(backgroundColor: Color(0xFFE7F2FF), child: Icon(Icons.support_agent_rounded, color: brandBlue)),
+      title: const Text('الدعم والشكاوى', style: TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: const Text('أرسل استفساراً أو شكوى وتابع رد فريق الدعم'),
+      trailing: const Icon(Icons.chevron_left_rounded), onTap: _openSupportCenter,
+    )),
     const SizedBox(height: 18), const PrototypeNote(),
   ]);
 
@@ -654,6 +733,21 @@ class _HomePageState extends State<HomePage> {
           subtitle: const Text('افتح Offerwall.GG واكسب نقاطاً عند إكمال العروض والتحقق منها.'),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: _openOfferwall,
+        ),
+      ),
+      Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE7F2FF),
+            child: Icon(Icons.poll_rounded, color: brandBlue),
+          ),
+          title: const Text('استبيانات CPX Research',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('أكمل الاستبيانات واكسب نقاطاً بعد تأكيدها.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openCpxResearch,
         ),
       ),
       Card(
@@ -972,7 +1066,7 @@ class _HomePageState extends State<HomePage> {
     try {
       await Supabase.instance.client.auth.signOut();
       if (mounted) {
-        setState(() {});
+        setState(() { tab = 0; });
         notice('تم تسجيل الخروج');
       }
     } catch (_) {
@@ -1807,7 +1901,7 @@ class _TopUpPageState extends State<TopUpPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')), 
+    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1872,7 +1966,7 @@ class _AdminTopUpsPageState extends State<AdminTopUpsPage> {
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('إدارة طلبات التعبئة'),actions:[IconButton(onPressed:loading?null:refresh,icon:const Icon(Icons.refresh))]),
+    appBar:AppBar(title:const Text('إدارة طلبات التعبئة')),
     body:requests.isEmpty?const Center(child:Text('لا توجد طلبات حالياً.'))
     :ListView(padding:const EdgeInsets.all(16),children:requests.map((raw){
       final r=Map<String,dynamic>.from(raw as Map);
@@ -1898,4 +1992,487 @@ class PrototypeNote extends StatelessWidget {
   Widget build(BuildContext context) => const Text(
     'تنبيه: هذه نسخة تجريبية. نقاط الاختبار تُحفظ محلياً على هذا الهاتف فقط، ولا يمكن استبدالها برصيد هاتف أو نقلها إلى حساب.',
     textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 11));
+}
+
+
+class NotificationsPage extends StatefulWidget {
+  const NotificationsPage({super.key});
+  @override
+  State<NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<NotificationsPage> {
+  List<Map<String, dynamic>> notifications = [];
+  bool loading = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await Supabase.instance.client
+          .from('app_notifications')
+          .select('id,user_id,title,body,created_at,read_at')
+          .order('created_at', ascending: false)
+          .limit(50);
+      if (!mounted) return;
+      setState(() {
+        notifications = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل الإشعارات. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> markAsRead(Map<String, dynamic> item) async {
+    if (item['read_at'] != null || item['user_id'] == null) return;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await Supabase.instance.client.from('app_notifications')
+          .update({'read_at': now})
+          .eq('id', item['id'])
+          .eq('user_id', Supabase.instance.client.auth.currentUser!.id);
+      if (!mounted) return;
+      setState(() {
+        final index = notifications.indexWhere((n) => n['id'] == item['id']);
+        if (index >= 0) notifications[index]['read_at'] = now;
+      });
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديث حالة الإشعار.')),
+      );
+    }
+  }
+
+  String _dateLabel(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (date == null) return '';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} • ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('الإشعارات'),
+        actions: [
+          IconButton(
+            tooltip: 'تحديث الإشعارات',
+            onPressed: loading ? null : refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: refresh,
+        child: loading && notifications.isEmpty
+            ? const Center(child: CircularProgressIndicator())
+            : error != null && notifications.isEmpty
+                ? ListView(children: [
+                    const SizedBox(height: 100),
+                    Center(child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(error!, textAlign: TextAlign.center),
+                    )),
+                  ])
+                : notifications.isEmpty
+                    ? ListView(children: const [
+                        SizedBox(height: 100),
+                        Icon(Icons.notifications_off_outlined, size: 48, color: Colors.black38),
+                        SizedBox(height: 12),
+                        Center(child: Text('لا توجد إشعارات حالياً')),
+                      ])
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: notifications.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final item = notifications[index];
+                          final unread = item['read_at'] == null;
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            child: ListTile(
+                              onTap: () => markAsRead(item),
+                              leading: CircleAvatar(
+                                backgroundColor: unread ? const Color(0xFFE7F2FF) : const Color(0xFFF0F1F4),
+                                child: Icon(
+                                  unread ? Icons.notifications_active_outlined : Icons.notifications_none_rounded,
+                                  color: unread ? brandBlue : Colors.black45,
+                                ),
+                              ),
+                              title: Text(
+                                item['title']?.toString() ?? 'إشعار من Reward',
+                                style: TextStyle(fontWeight: unread ? FontWeight.w800 : FontWeight.w600),
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(item['body']?.toString() ?? ''),
+                                    const SizedBox(height: 6),
+                                    Text(_dateLabel(item['created_at']), style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                                  ],
+                                ),
+                              ),
+                              trailing: unread ? const Icon(Icons.circle, size: 9, color: brandBlue) : null,
+                            ),
+                          );
+                        },
+                      ),
+      ),
+    ),
+  );
+}
+
+class SupportCenterPage extends StatefulWidget {
+  const SupportCenterPage({super.key});
+  @override
+  State<SupportCenterPage> createState() => _SupportCenterPageState();
+}
+
+class _SupportCenterPageState extends State<SupportCenterPage> {
+  List<Map<String, dynamic>> tickets = [];
+  bool loading = false;
+  bool sending = false;
+  String? error;
+
+  @override
+  void initState() { super.initState(); refresh(); }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await Supabase.instance.client.from('support_tickets')
+        .select('id,subject,message,status,admin_reply,created_at,updated_at')
+        .order('created_at', ascending: false).limit(50);
+      if (!mounted) return;
+      setState(() => tickets = rows.map((r) => Map<String, dynamic>.from(r as Map)).toList());
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل طلبات الدعم. حاول مرة أخرى.');
+    } finally { if (mounted) setState(() => loading = false); }
+  }
+
+  Future<void> createTicket() async {
+    final subject = TextEditingController();
+    final message = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final values = await showDialog<Map<String, String>>(context: context,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('إرسال طلب دعم'),
+        content: SizedBox(width: 420, child: Form(key: formKey,
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(controller: subject, maxLength: 100,
+              decoration: const InputDecoration(labelText: 'عنوان الطلب'),
+              validator: (v) => v == null || v.trim().length < 3 ? 'اكتب عنواناً واضحاً' : null),
+            const SizedBox(height: 8),
+            TextFormField(controller: message, minLines: 4, maxLines: 7, maxLength: 2000,
+              decoration: const InputDecoration(labelText: 'تفاصيل الطلب', alignLabelWithHint: true),
+              validator: (v) => v == null || v.trim().length < 10 ? 'اكتب تفاصيل لا تقل عن 10 أحرف' : null),
+            const SizedBox(height: 4),
+            const Text('لا ترسل كلمة المرور أو بياناتك السرية في رسالة الدعم.',
+              style: TextStyle(fontSize: 11, color: Colors.black54)),
+          ])))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (formKey.currentState?.validate() != true) return;
+            Navigator.pop(ctx, {'subject': subject.text.trim(), 'message': message.text.trim()});
+          }, child: const Text('متابعة')),
+        ],
+      )),
+    );
+    subject.dispose();
+    message.dispose();
+    if (values == null || sending) return;
+    setState(() => sending = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('authentication_required');
+      await Supabase.instance.client.from('support_tickets').insert({
+        'user_id': user.id, 'subject': values['subject'], 'message': values['message'],
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال طلبك إلى فريق الدعم.')));
+      await refresh();
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الطلب: ' + e.message)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إرسال الطلب. تحقق من اتصالك وحاول مجدداً.')));
+    } finally { if (mounted) setState(() => sending = false); }
+  }
+
+  String statusLabel(String s) {
+    switch (s) {
+      case 'open': return 'جديد';
+      case 'in_progress': return 'قيد المعالجة';
+      case 'answered': return 'تم الرد';
+      case 'closed': return 'مغلق';
+      default: return 'قيد المتابعة';
+    }
+  }
+
+  Color statusColor(String s) {
+    switch (s) {
+      case 'answered': return Colors.green;
+      case 'closed': return Colors.blueGrey;
+      case 'in_progress': return Colors.orange;
+      default: return brandBlue;
+    }
+  }
+
+  String dateLabel(dynamic value) {
+    final d = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (d == null) return '';
+    return d.day.toString().padLeft(2, '0') + '/' + d.month.toString().padLeft(2, '0') + '/' + d.year.toString();
+  }
+
+  void showTicket(Map<String, dynamic> t) {
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: SafeArea(
+        child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: SingleChildScrollView(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              Text(t['subject']?.toString() ?? 'طلب دعم',
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text('الحالة: ' + statusLabel(t['status']?.toString() ?? ''),
+                style: TextStyle(color: statusColor(t['status']?.toString() ?? ''))),
+              const SizedBox(height: 14),
+              const Text('رسالتك', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5), Text(t['message']?.toString() ?? ''),
+              if ((t['admin_reply']?.toString() ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 18), const Divider(),
+                const Text('رد فريق الدعم', style: TextStyle(fontWeight: FontWeight.w800, color: brandBlue)),
+                const SizedBox(height: 5), Text(t['admin_reply'].toString()),
+              ] else ...[
+                const SizedBox(height: 16),
+                const Text('لم يصل رد من فريق الدعم بعد.', style: TextStyle(color: Colors.black54)),
+              ],
+              const SizedBox(height: 12),
+              Text('تاريخ الإرسال: ' + dateLabel(t['created_at']),
+                style: const TextStyle(fontSize: 11, color: Colors.black45)),
+            ],
+          )),
+        ),
+      )),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('الدعم والشكاوى'), actions: [
+        IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث'),
+      ]),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: sending ? null : createTicket,
+        icon: const Icon(Icons.add_comment_outlined), label: const Text('طلب دعم جديد')),
+      body: RefreshIndicator(onRefresh: refresh, child:
+        loading && tickets.isEmpty ? const Center(child: CircularProgressIndicator()) :
+        error != null && tickets.isEmpty ? ListView(children: [
+          const SizedBox(height: 100), Center(child: Text(error!, textAlign: TextAlign.center)),
+        ]) :
+        tickets.isEmpty ? ListView(children: const [
+          SizedBox(height: 100), Icon(Icons.support_agent_rounded, size: 52, color: brandBlue),
+          SizedBox(height: 12), Center(child: Text('لا توجد طلبات دعم حتى الآن')),
+          SizedBox(height: 6), Center(child: Text('اضغط على «طلب دعم جديد» لمراسلة الفريق.',
+            style: TextStyle(color: Colors.black54))),
+        ]) :
+        ListView.separated(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+          itemCount: tickets.length, separatorBuilder: (_, __) => const SizedBox(height: 9),
+          itemBuilder: (context, index) {
+            final t = tickets[index];
+            final s = t['status']?.toString() ?? 'open';
+            final replied = (t['admin_reply']?.toString() ?? '').trim().isNotEmpty;
+            return Card(color: Colors.white, elevation: 0, child: ListTile(
+              onTap: () => showTicket(t),
+              leading: CircleAvatar(backgroundColor: statusColor(s).withOpacity(0.10),
+                child: Icon(Icons.support_agent_rounded, color: statusColor(s))),
+              title: Text(t['subject']?.toString() ?? 'طلب دعم',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Padding(padding: const EdgeInsets.only(top: 5),
+                child: Text(statusLabel(s) + ' • ' + dateLabel(t['created_at']) + (replied ? ' • يوجد رد' : ''))),
+              trailing: const Icon(Icons.chevron_left_rounded),
+            ));
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+class RewardStorePage extends StatefulWidget {
+  const RewardStorePage({super.key});
+  @override
+  State<RewardStorePage> createState() => _RewardStorePageState();
+}
+
+class _RewardStorePageState extends State<RewardStorePage> {
+  List<Map<String, dynamic>> rewards = [];
+  List<Map<String, dynamic>> redemptions = [];
+  bool loading = false;
+  String? error;
+
+  @override
+  void initState() { super.initState(); refresh(); }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final client = Supabase.instance.client;
+      final results = await Future.wait([
+        client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity').eq('is_active', true).order('points_cost'),
+        client.from('reward_redemptions').select('id,reward_id,points_spent,status,admin_note,created_at,reward_catalog(title_ar)').order('created_at', ascending: false).limit(30),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        rewards = (results[0] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+        redemptions = (results[1] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل المتجر. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally { if (mounted) setState(() => loading = false); }
+  }
+
+  String statusLabel(String s) {
+    switch (s) {
+      case 'pending': return 'قيد المراجعة';
+      case 'approved': return 'تمت الموافقة';
+      case 'rejected': return 'مرفوض — أُعيدت النقاط';
+      case 'fulfilled': return 'تم تسليم المكافأة';
+      default: return 'قيد المعالجة';
+    }
+  }
+
+  Color statusColor(String s) {
+    switch (s) {
+      case 'fulfilled': return Colors.green;
+      case 'rejected': return Colors.red;
+      case 'approved': return Colors.teal;
+      default: return Colors.orange;
+    }
+  }
+
+  Future<void> redeem(Map<String, dynamic> reward) async {
+    final cost = (reward['points_cost'] as num).toInt();
+    final confirmed = await showDialog<bool>(context: context,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('تأكيد الاستبدال'),
+        content: Text('هل تريد استبدال ' + cost.toString() + ' نقطة بمكافأة «' + reward['title_ar'].toString() + '»؟ سيتم خصم النقاط عند إرسال الطلب، وتُعاد إليك إذا رفضته الإدارة.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد الاستبدال')),
+        ],
+      )),
+    );
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.rpc('redeem_reward', params: {'p_reward_id': reward['id']});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال طلب الاستبدال وحجز النقاط.')));
+      await refresh();
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      final m = e.message.toLowerCase();
+      final label = m.contains('insufficient_points') ? 'نقاطك غير كافية لهذه المكافأة.' :
+        (m.contains('out_of_stock') || m.contains('unavailable')) ? 'هذه المكافأة غير متاحة حالياً.' :
+        'تعذر إرسال طلب الاستبدال. حاول مرة أخرى.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر الاتصال بالخادم. حاول مجدداً.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('متجر النقاط'), actions: [
+        IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث المتجر'),
+      ]),
+      body: RefreshIndicator(onRefresh: refresh, child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
+        children: [
+          Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF082B52), Color(0xFF168BFF)],
+              begin: Alignment.topRight, end: Alignment.bottomLeft),
+            borderRadius: BorderRadius.circular(20)),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.card_giftcard_rounded, color: Colors.white, size: 30),
+              SizedBox(height: 10),
+              Text('نقاطك تمنحك مكافآت أكثر', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+              SizedBox(height: 5),
+              Text('اختر مكافأتك، أرسل طلب الاستبدال، وتابع حالة التسليم.', style: TextStyle(color: Colors.white70)),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          const Text('المكافآت المتاحة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (loading && rewards.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+          else if (error != null && rewards.isEmpty) Text(error!, textAlign: TextAlign.center)
+          else if (rewards.isEmpty) Card(color: Colors.white, elevation: 0, child: Padding(
+            padding: const EdgeInsets.all(22), child: Column(children: const [
+              Icon(Icons.card_giftcard_outlined, size: 42, color: brandBlue),
+              SizedBox(height: 10),
+              Text('لا توجد مكافآت منشورة حالياً', style: TextStyle(fontWeight: FontWeight.w800)),
+              SizedBox(height: 5),
+              Text('ستظهر المكافآت هنا عندما يضيفها فريق Reward.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+            ]),
+          ))
+          else ...rewards.map((r) {
+            final stock = r['stock_quantity'] as int?;
+            return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(padding: const EdgeInsets.all(15), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(r['title_ar']?.toString() ?? 'مكافأة', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  if ((r['description_ar']?.toString() ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 5), Text(r['description_ar'].toString(), style: const TextStyle(color: Colors.black54)),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    const Icon(Icons.stars_rounded, color: Color(0xFFE5A000), size: 19),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(r['points_cost'].toString() + ' نقطة', style: const TextStyle(fontWeight: FontWeight.w900))),
+                    if (stock != null) Text('المتبقي: ' + stock.toString(), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  ]),
+                  const SizedBox(height: 10),
+                  FilledButton(onPressed: stock == 0 ? null : () => redeem(r), child: const Text('استبدال النقاط')),
+                ],
+              )),
+            );
+          }),
+          const SizedBox(height: 20),
+          const Text('طلبات الاستبدال', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (redemptions.isEmpty) const Text('لا توجد طلبات استبدال حتى الآن.', style: TextStyle(color: Colors.black54))
+          else ...redemptions.map((r) {
+            final s = r['status']?.toString() ?? 'pending';
+            final joined = r['reward_catalog'];
+            final title = joined is Map ? joined['title_ar']?.toString() : null;
+            final note = r['admin_note']?.toString() ?? '';
+            return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: Icon(Icons.redeem_rounded, color: statusColor(s)),
+                title: Text(title ?? 'طلب استبدال', style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(r['points_spent'].toString() + ' نقطة • ' + statusLabel(s) + (note.isNotEmpty ? '\n' + note : '')),
+                trailing: const Icon(Icons.chevron_left_rounded),
+              ),
+            );
+          }),
+        ],
+      )),
+    ),
+  );
 }
