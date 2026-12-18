@@ -50,6 +50,7 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   int points = 0;
   int reservedPoints = 0;
+  bool notificationsLoading = false;
   final entries = <Entry>[];
   final firstNameController = TextEditingController();
   final lastNameController = TextEditingController();
@@ -549,6 +550,29 @@ class _HomePageState extends State<HomePage> {
   void notice(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
 
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const NotificationsPage(),
+    ));
+  }
+
+  Future<void> _refreshCurrentTab() async {
+    switch (tab) {
+      case 0:
+        await Future.wait([_loadWallet(), _loadProfile(), _loadReferralStats(), _loadTasks()]);
+        break;
+      case 1:
+        await _loadTasks();
+        break;
+      case 2:
+        await _loadWallet();
+        break;
+      case 3:
+        await _refreshAccount();
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -589,8 +613,18 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           backgroundColor: background,
           title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
-          actions: [IconButton(onPressed: () => notice('لا توجد إشعارات جديدة'),
-            icon: const Icon(Icons.notifications_none_rounded))],
+          actions: [
+            IconButton(
+              tooltip: 'تحديث البيانات',
+              onPressed: _refreshCurrentTab,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            IconButton(
+              tooltip: 'الإشعارات',
+              onPressed: _openNotifications,
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+          ],
         ),
         body: SafeArea(child: IndexedStack(index: tab, children: pages)),
         bottomNavigationBar: NavigationBar(
@@ -1010,7 +1044,7 @@ class _HomePageState extends State<HomePage> {
     try {
       await Supabase.instance.client.auth.signOut();
       if (mounted) {
-        setState(() {});
+        setState(() { tab = 0; });
         notice('تم تسجيل الخروج');
       }
     } catch (_) {
@@ -1845,7 +1879,9 @@ class _TopUpPageState extends State<TopUpPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')), 
+    appBar: AppBar(title: const Text('طلب تعبئة الهاتف'), actions: [
+      IconButton(tooltip: 'تحديث الطلبات', onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh_rounded)),
+    ]), 
     body: ListView(padding: const EdgeInsets.all(20), children: [
       Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1910,7 +1946,7 @@ class _AdminTopUpsPageState extends State<AdminTopUpsPage> {
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('إدارة طلبات التعبئة'),actions:[IconButton(onPressed:loading?null:refresh,icon:const Icon(Icons.refresh))]),
+    appBar:AppBar(title:const Text('إدارة طلبات التعبئة'),actions:[IconButton(tooltip:'تحديث الطلبات',onPressed:loading?null:refresh,icon:const Icon(Icons.refresh))]),
     body:requests.isEmpty?const Center(child:Text('لا توجد طلبات حالياً.'))
     :ListView(padding:const EdgeInsets.all(16),children:requests.map((raw){
       final r=Map<String,dynamic>.from(raw as Map);
@@ -1936,4 +1972,145 @@ class PrototypeNote extends StatelessWidget {
   Widget build(BuildContext context) => const Text(
     'تنبيه: هذه نسخة تجريبية. نقاط الاختبار تُحفظ محلياً على هذا الهاتف فقط، ولا يمكن استبدالها برصيد هاتف أو نقلها إلى حساب.',
     textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 11));
+}
+
+
+class NotificationsPage extends StatefulWidget {
+  const NotificationsPage({super.key});
+  @override
+  State<NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<NotificationsPage> {
+  List<Map<String, dynamic>> notifications = [];
+  bool loading = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await Supabase.instance.client
+          .from('app_notifications')
+          .select('id,user_id,title,body,created_at,read_at')
+          .order('created_at', ascending: false)
+          .limit(50);
+      if (!mounted) return;
+      setState(() {
+        notifications = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل الإشعارات. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> markAsRead(Map<String, dynamic> item) async {
+    if (item['read_at'] != null || item['user_id'] == null) return;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await Supabase.instance.client.from('app_notifications')
+          .update({'read_at': now})
+          .eq('id', item['id'])
+          .eq('user_id', Supabase.instance.client.auth.currentUser!.id);
+      if (!mounted) return;
+      setState(() {
+        final index = notifications.indexWhere((n) => n['id'] == item['id']);
+        if (index >= 0) notifications[index]['read_at'] = now;
+      });
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديث حالة الإشعار.')),
+      );
+    }
+  }
+
+  String _dateLabel(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (date == null) return '';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} • ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('الإشعارات'),
+        actions: [
+          IconButton(
+            tooltip: 'تحديث الإشعارات',
+            onPressed: loading ? null : refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: refresh,
+        child: loading && notifications.isEmpty
+            ? const Center(child: CircularProgressIndicator())
+            : error != null && notifications.isEmpty
+                ? ListView(children: [
+                    const SizedBox(height: 100),
+                    Center(child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(error!, textAlign: TextAlign.center),
+                    )),
+                  ])
+                : notifications.isEmpty
+                    ? ListView(children: const [
+                        SizedBox(height: 100),
+                        Icon(Icons.notifications_off_outlined, size: 48, color: Colors.black38),
+                        SizedBox(height: 12),
+                        Center(child: Text('لا توجد إشعارات حالياً')),
+                      ])
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: notifications.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final item = notifications[index];
+                          final unread = item['read_at'] == null;
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            child: ListTile(
+                              onTap: () => markAsRead(item),
+                              leading: CircleAvatar(
+                                backgroundColor: unread ? const Color(0xFFE7F2FF) : const Color(0xFFF0F1F4),
+                                child: Icon(
+                                  unread ? Icons.notifications_active_outlined : Icons.notifications_none_rounded,
+                                  color: unread ? brandBlue : Colors.black45,
+                                ),
+                              ),
+                              title: Text(
+                                item['title']?.toString() ?? 'إشعار من Reward',
+                                style: TextStyle(fontWeight: unread ? FontWeight.w800 : FontWeight.w600),
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(item['body']?.toString() ?? ''),
+                                    const SizedBox(height: 6),
+                                    Text(_dateLabel(item['created_at']), style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                                  ],
+                                ),
+                              ),
+                              trailing: unread ? const Icon(Icons.circle, size: 9, color: brandBlue) : null,
+                            ),
+                          );
+                        },
+                      ),
+      ),
+    ),
+  );
 }
