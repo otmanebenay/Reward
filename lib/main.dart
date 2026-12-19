@@ -80,6 +80,9 @@ class _HomePageState extends State<HomePage> {
   bool tasksLoading = false;
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
+  Map<String, bool> offerProviderVisibility = {
+    'offerwall': true, 'cpx_research': true, 'cpalead': true, 'tplayad': true,
+  };
   final Map<String, Map<String, dynamic>> latestTaskCompletions = {};
 
   @override
@@ -104,6 +107,7 @@ class _HomePageState extends State<HomePage> {
     _loadProfile();
     _loadReferralStats();
     _loadTasks();
+    _loadOfferProviderVisibility();
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
@@ -463,6 +467,32 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => isRewardAdmin = true);
     } catch (_) { if (mounted) setState(() => isRewardAdmin = false); }
   }
+
+  Future<void> _loadOfferProviderVisibility() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('offer_provider_settings')
+          .select('provider_key,is_enabled');
+      final next = <String, bool>{};
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final key = row['provider_key']?.toString();
+        if (key != null) next[key] = row['is_enabled'] == true;
+      }
+      if (!mounted) return;
+      setState(() {
+        offerProviderVisibility = {
+          'offerwall': next['offerwall'] ?? true,
+          'cpx_research': next['cpx_research'] ?? true,
+          'cpalead': next['cpalead'] ?? true,
+          'tplayad': next['tplayad'] ?? true,
+        };
+      });
+    } catch (_) {
+      // Keep existing cards visible if settings cannot be fetched.
+    }
+  }
+
   Future<void> _openOfferwall() async {
     try {
       final response = await Supabase.instance.client.functions.invoke('offerwall-gg-link');
@@ -591,7 +621,7 @@ class _HomePageState extends State<HomePage> {
         await Future.wait([_loadWallet(), _loadProfile(), _loadReferralStats(), _loadTasks()]);
         break;
       case 1:
-        await _loadTasks();
+        await Future.wait([_loadTasks(), _loadOfferProviderVisibility()]);
         break;
       case 2:
         await _loadWallet();
@@ -740,7 +770,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(height: 8),
       const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
       const SizedBox(height: 14),
-      Card(
+      if (offerProviderVisibility['offerwall'] ?? true) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -755,7 +785,7 @@ class _HomePageState extends State<HomePage> {
           onTap: _openOfferwall,
         ),
       ),
-      Card(
+      if (offerProviderVisibility['cpx_research'] ?? true) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -770,7 +800,7 @@ class _HomePageState extends State<HomePage> {
           onTap: _openCpxResearch,
         ),
       ),
-      Card(
+      if (offerProviderVisibility['cpalead'] ?? true) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -785,7 +815,7 @@ class _HomePageState extends State<HomePage> {
           onTap: _openCpaLead,
         ),
       ),
-      Card(
+      if (offerProviderVisibility['tplayad'] ?? true) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
