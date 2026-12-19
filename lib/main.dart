@@ -538,6 +538,26 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openCpaLead() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      notice('سجّل الدخول أولاً لفتح عروض CPAlead.');
+      return;
+    }
+    try {
+      final uri = Uri.https(
+        'www.akamaicdn.org',
+        '/wall/Qfl8',
+        {'subid': user.id},
+      );
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => OfferwallWebViewPage(uri: uri),
+      ));
+    } catch (_) {
+      if (mounted) notice('تعذر فتح عروض CPAlead الآن. تحقق من اتصال الإنترنت.');
+    }
+  }
+
   Future<void> _openTopUp() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
@@ -748,6 +768,21 @@ class _HomePageState extends State<HomePage> {
           subtitle: const Text('أكمل الاستبيانات واكسب نقاطاً بعد تأكيدها.'),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: _openCpxResearch,
+        ),
+      ),
+      Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE9F8EF),
+            child: Icon(Icons.rocket_launch_rounded, color: Color(0xFF168A4A)),
+          ),
+          title: const Text('عروض CPAlead',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('اكتشف عروض التطبيقات واكسب نقاطاً بعد تأكيد الإنجاز.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openCpaLead,
         ),
       ),
       Card(
