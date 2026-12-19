@@ -2238,7 +2238,44 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
     return d.day.toString().padLeft(2, '0') + '/' + d.month.toString().padLeft(2, '0') + '/' + d.year.toString();
   }
 
+  Future<void> replyToTicket(Map<String, dynamic> t) async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final reply = await showDialog<String>(context: context,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('الرد على فريق الدعم'),
+        content: Form(key: formKey, child: TextFormField(
+          controller: controller, minLines: 3, maxLines: 6, maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'اكتب ردك', alignLabelWithHint: true),
+          validator: (v) => v == null || v.trim().length < 2 ? 'اكتب تفاصيل إضافية' : null,
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (formKey.currentState?.validate() != true) return;
+            Navigator.pop(ctx, controller.text.trim());
+          }, child: const Text('إرسال الرد')),
+        ],
+      )));
+    controller.dispose();
+    if (reply == null) return;
+    try {
+      await Supabase.instance.client.rpc('user_reply_support_ticket', params: {
+        'p_ticket_id': t['id'], 'p_reply': reply,
+      });
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال ردك إلى فريق الدعم.')));
+      await refresh();
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الرد: ${e.message}')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إرسال الرد. حاول مرة أخرى.')));
+    }
+  }
+
   void showTicket(Map<String, dynamic> t) {
+    final isClosed = t['status']?.toString() == 'closed';
     showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true,
       builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: SafeArea(
         child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -2250,19 +2287,40 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
               Text('الحالة: ' + statusLabel(t['status']?.toString() ?? ''),
                 style: TextStyle(color: statusColor(t['status']?.toString() ?? ''))),
               const SizedBox(height: 14),
-              const Text('رسالتك', style: TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 5), Text(t['message']?.toString() ?? ''),
+              const Text('المحادثة', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(14)),
+                child: Text(t['message']?.toString() ?? ''),
+              ),
               if ((t['admin_reply']?.toString() ?? '').trim().isNotEmpty) ...[
-                const SizedBox(height: 18), const Divider(),
-                const Text('رد فريق الدعم', style: TextStyle(fontWeight: FontWeight.w800, color: brandBlue)),
-                const SizedBox(height: 5), Text(t['admin_reply'].toString()),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: brandBlue.withOpacity(.08), borderRadius: BorderRadius.circular(14)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('رد فريق الدعم', style: TextStyle(fontWeight: FontWeight.w800, color: brandBlue)),
+                    const SizedBox(height: 5), Text(t['admin_reply'].toString()),
+                  ]),
+                ),
               ] else ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 const Text('لم يصل رد من فريق الدعم بعد.', style: TextStyle(color: Colors.black54)),
               ],
               const SizedBox(height: 12),
               Text('تاريخ الإرسال: ' + dateLabel(t['created_at']),
                 style: const TextStyle(fontSize: 11, color: Colors.black45)),
+              const SizedBox(height: 16),
+              if (!isClosed)
+                FilledButton.icon(
+                  onPressed: () => replyToTicket(t),
+                  icon: const Icon(Icons.reply_rounded),
+                  label: const Text('الرد على فريق الدعم'),
+                )
+              else
+                const Text('تم إغلاق هذه الحالة، ولا يمكن إرسال رد جديد.',
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
             ],
           )),
         ),
