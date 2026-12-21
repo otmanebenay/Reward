@@ -2552,9 +2552,17 @@ class _RewardStorePageState extends State<RewardStorePage> {
   List<Map<String, dynamic>> redemptions = [];
   bool loading = false;
   String? error;
+  Timer? _refreshTimer;
 
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() {
+    super.initState();
+    refresh();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 45), (_) => refresh());
+  }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); super.dispose(); }
 
   Future<void> refresh() async {
     if (loading) return;
@@ -2627,9 +2635,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
   @override
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('متجر النقاط'), actions: [
-        IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث المتجر'),
-      ]),
+      appBar: AppBar(title: const Text('متجر النقاط')),
       body: RefreshIndicator(onRefresh: refresh, child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
         children: [
