@@ -1888,19 +1888,6 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
           icon: const Icon(Icons.arrow_back),
           onPressed: _goBack,
         ),
-        actions: [
-          IconButton(
-            tooltip: 'تحديث',
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              setState(() {
-                progress = 0;
-                loadFailed = false;
-              });
-              controller.reload();
-            },
-          ),
-        ],
         bottom: progress < 100
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(3),
