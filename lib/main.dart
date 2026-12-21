@@ -555,26 +555,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openCpxResearch() async {
-    try {
-      final response = await Supabase.instance.client.functions.invoke('cpx-research-link');
-      final data = response.data;
-      if (response.status != 200 || data is! Map || data['url'] is! String) {
-        notice('خدمة الاستبيانات غير مهيأة حالياً. حاول لاحقاً.');
-        return;
-      }
-      final uri = Uri.tryParse(data['url'] as String);
-      if (uri == null || uri.host != 'offers.cpx-research.com') {
-        notice('تعذر إنشاء رابط آمن لاستبيانات CPX.');
-        return;
-      }
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => OfferwallWebViewPage(uri: uri),
-      ));
-    } on FunctionException {
-      if (mounted) notice('تعذر الاتصال بخدمة CPX Research. حاول مجدداً.');
-    } catch (_) {
-      if (mounted) notice('تعذر فتح الاستبيانات الآن. تحقق من اتصال الإنترنت.');
+    if (Supabase.instance.client.auth.currentUser == null) {
+      notice('يرجى تسجيل الدخول أولاً لعرض استبيانات CPX Research.');
+      return;
     }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const CpxResearchSurveysPage(),
+    ));
+    await _loadWallet();
   }
 
   Future<void> _openCpaLead() async {
@@ -825,8 +813,8 @@ class _HomePageState extends State<HomePage> {
           ),
           title: const Text('استبيانات CPX Research',
             style: TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: const Text('أكمل الاستبيانات واكسب نقاطاً بعد تأكيدها.'),
-          trailing: const Icon(Icons.open_in_new_rounded),
+          subtitle: const Text('تصفح الاستبيانات المتاحة ومكافآتها داخل Reward.'),
+          trailing: const Icon(Icons.chevron_left_rounded),
           onTap: _openCpxResearch,
         ),
       ),
@@ -1824,6 +1812,234 @@ class _HomePageState extends State<HomePage> {
 }
 
 
+
+class CpxResearchSurveysPage extends StatefulWidget {
+  const CpxResearchSurveysPage({super.key});
+  @override
+  State<CpxResearchSurveysPage> createState() => _CpxResearchSurveysPageState();
+}
+
+class _CpxResearchSurveysPageState extends State<CpxResearchSurveysPage> {
+  List<Map<String, dynamic>> surveys = [];
+  bool loading = true;
+  String? error;
+  Timer? refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadSurveys();
+    refreshTimer = Timer.periodic(const Duration(seconds: 120), (_) => loadSurveys());
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadSurveys() async {
+    if (loading && surveys.isNotEmpty) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'cpx-research-surveys',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['status'] != 'success') {
+        final reason = data is Map ? data['error']?.toString() : null;
+        throw Exception(reason ?? 'تعذر تحميل الاستبيانات');
+      }
+      final raw = data['surveys'];
+      final next = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      setState(() {
+        surveys = next;
+        loading = false;
+        error = null;
+      });
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.details is Map && e.details['error'] == 'client_ip_unavailable'
+            ? 'تعذر تحديد اتصالك الحالي. أعد فتح الصفحة بعد لحظات.'
+            : 'تعذر جلب الاستبيانات حالياً. حاول لاحقاً.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = 'تعذر تحميل الاستبيانات. تحقق من اتصال الإنترنت وحاول لاحقاً.';
+      });
+    }
+  }
+
+  Future<void> openSurvey(Map<String, dynamic> survey) async {
+    final raw = survey['href']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' ||
+        !(uri.host == 'cpx-research.com' || uri.host.endsWith('.cpx-research.com'))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط الاستبيان غير صالح.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+    if (mounted) await loadSurveys();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('استبيانات CPX Research'),
+      ),
+      body: loading && surveys.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error != null && surveys.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 90),
+                  const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.blueGrey),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54)),
+                  ),
+                ])
+              : surveys.isEmpty
+                  ? ListView(children: const [
+                      SizedBox(height: 90),
+                      Icon(Icons.assignment_outlined, size: 52, color: brandBlue),
+                      SizedBox(height: 12),
+                      Center(child: Text('لا توجد استبيانات متاحة الآن',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 28),
+                        child: Text('تتغير الاستبيانات حسب بلدك وملفك الشخصي. سنبحث عن استبيانات جديدة تلقائياً.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54)),
+                      ),
+                    ])
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF3FF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(children: [
+                            Icon(Icons.info_outline_rounded, color: brandBlue),
+                            SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'اختر استبياناً مناسباً. قد تتغير الأهلية بعد الإجابة عن أسئلة التأهيل.',
+                              style: TextStyle(fontSize: 12, height: 1.4),
+                            )),
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        ...surveys.map((survey) {
+                          final payout = (survey['payout'] as num?)?.round() ?? 0;
+                          final minutes = (survey['loi'] as num?)?.round() ?? 0;
+                          final quality = (survey['quality_score'] as num?)?.toDouble() ?? 0;
+                          final top = survey['top'] == true;
+                          final webcam = survey['webcam'] == true;
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xFFE8EDF4)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => openSurvey(survey),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      const CircleAvatar(
+                                        backgroundColor: Color(0xFFEAF3FF),
+                                        child: Icon(Icons.poll_rounded, color: brandBlue),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
+                                        'استبيان رقم ${survey['id']}',
+                                        style: const TextStyle(fontWeight: FontWeight.w900),
+                                      )),
+                                      if (top) const Chip(
+                                        label: Text('مميز', style: TextStyle(fontSize: 10)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ]),
+                                    const SizedBox(height: 13),
+                                    Row(children: [
+                                      Expanded(child: _surveyMetric(Icons.stars_rounded,
+                                        '$payout نقطة', 'المكافأة')),
+                                      Expanded(child: _surveyMetric(Icons.schedule_rounded,
+                                        '$minutes دقائق', 'المدة')),
+                                      Expanded(child: _surveyMetric(Icons.thumb_up_alt_outlined,
+                                        quality > 0 ? quality.toStringAsFixed(1) : '—', 'الجودة')),
+                                    ]),
+                                    if (webcam) ...[
+                                      const SizedBox(height: 9),
+                                      const Text('قد يتطلب هذا الاستبيان استخدام الكاميرا.',
+                                        style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    SizedBox(
+                                      height: 43,
+                                      child: FilledButton(
+                                        onPressed: () => openSurvey(survey),
+                                        child: const Text('ابدأ الاستبيان'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        if (loading) const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: LinearProgressIndicator()),
+                        ),
+                        if (error != null) Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(error!, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('يتم تحديث قائمة الاستبيانات تلقائياً كل دقيقتين.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black45, fontSize: 11)),
+                      ],
+                    ),
+    ),
+  );
+
+  Widget _surveyMetric(IconData icon, String value, String label) => Column(
+    children: [
+      Icon(icon, size: 18, color: brandBlue),
+      const SizedBox(height: 4),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+    ],
+  );
+}
 
 class OfferwallWebViewPage extends StatefulWidget {
   const OfferwallWebViewPage({super.key, required this.uri});
