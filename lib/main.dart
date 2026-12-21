@@ -51,6 +51,8 @@ class _HomePageState extends State<HomePage> {
   int points = 0;
   int reservedPoints = 0;
   bool notificationsLoading = false;
+  int unreadNotificationCount = 0;
+  Timer? _homeRefreshTimer;
   final entries = <Entry>[];
   final firstNameController = TextEditingController();
   final lastNameController = TextEditingController();
@@ -88,6 +90,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     authSubscription?.cancel();
+    _homeRefreshTimer?.cancel();
     firstNameController.dispose();
     lastNameController.dispose();
     emailController.dispose();
@@ -108,6 +111,12 @@ class _HomePageState extends State<HomePage> {
     _loadReferralStats();
     _loadTasks();
     _loadOfferProviderVisibility();
+    _loadUnreadNotificationCount();
+    _homeRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (!mounted) return;
+      _loadUnreadNotificationCount();
+      if (Supabase.instance.client.auth.currentUser != null) _refreshCurrentTab();
+    });
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
@@ -609,10 +618,26 @@ class _HomePageState extends State<HomePage> {
     await _loadWallet();
   }
 
+  Future<void> _loadUnreadNotificationCount() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => unreadNotificationCount = 0);
+      return;
+    }
+    try {
+      final rows = await Supabase.instance.client.from('app_notifications')
+          .select('id').eq('user_id', user.id).isFilter('read_at', null);
+      if (mounted && Supabase.instance.client.auth.currentUser?.id == user.id) {
+        setState(() => unreadNotificationCount = rows.length);
+      }
+    } catch (_) {}
+  }
+
   Future<void> _openNotifications() async {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => const NotificationsPage(),
     ));
+    await _loadUnreadNotificationCount();
   }
 
   Future<void> _refreshCurrentTab() async {
@@ -673,15 +698,24 @@ class _HomePageState extends State<HomePage> {
           backgroundColor: background,
           title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
           actions: [
-            IconButton(
-              tooltip: 'تحديث البيانات',
-              onPressed: _refreshCurrentTab,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-            IconButton(
-              tooltip: 'الإشعارات',
-              onPressed: _openNotifications,
-              icon: const Icon(Icons.notifications_none_rounded),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: IconButton(
+                tooltip: 'الإشعارات',
+                onPressed: _openNotifications,
+                icon: Stack(clipBehavior: Clip.none, children: [
+                  const Icon(Icons.notifications_none_rounded),
+                  if (unreadNotificationCount > 0)
+                    PositionedDirectional(end: -7, top: -5, child: Container(
+                      constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: Text(unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                    )),
+                ]),
+              ),
             ),
           ],
         ),
@@ -762,11 +796,7 @@ class _HomePageState extends State<HomePage> {
   Widget tasks() => RefreshIndicator(
     onRefresh: _loadTasks,
     child: ListView(padding: const EdgeInsets.all(20), children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-        IconButton(onPressed: tasksLoading ? null : _loadTasks,
-          icon: const Icon(Icons.refresh_rounded)),
-      ]),
+      const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
       const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
       const SizedBox(height: 14),
@@ -878,27 +908,43 @@ class _HomePageState extends State<HomePage> {
           return Card(
             color: Colors.white,
             elevation: 0,
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: pending ? Colors.orange.withOpacity(.25) : const Color(0xFFE9EEF5))),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Expanded(child: Text(task['title_ar']?.toString() ?? 'مهمة',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-                  Text('+ ${task['reward_points']} نقطة',
-                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w800)),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  CircleAvatar(radius: 22, backgroundColor: const Color(0xFFEAF2FF),
+                    child: Icon(isDaily ? Icons.calendar_today_rounded : type == 'survey' ? Icons.poll_rounded : type == 'video' ? Icons.play_circle_outline_rounded : Icons.task_alt_rounded,
+                      color: brandBlue)),
+                  const SizedBox(width: 11),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(task['title_ar']?.toString() ?? 'مهمة',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                    const SizedBox(height: 5),
+                    Text(typeText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  ])),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(color: const Color(0xFFEAF8EF), borderRadius: BorderRadius.circular(12)),
+                    child: Text('+ ${task['reward_points']} نقطة',
+                      style: const TextStyle(color: Color(0xFF168A4A), fontWeight: FontWeight.w900, fontSize: 12))),
                 ]),
-                const SizedBox(height: 5),
+                const SizedBox(height: 12),
                 Text(task['description_ar']?.toString() ?? typeText,
-                  style: const TextStyle(color: Colors.black54)),
-                const SizedBox(height: 10),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(typeText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                  Text(statusText, style: TextStyle(fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: pending ? Colors.orange : approved ? Colors.green : Colors.blueGrey)),
-                ]),
-                const SizedBox(height: 10),
+                  style: const TextStyle(color: Color(0xFF5F6B7A), height: 1.45)),
+                const SizedBox(height: 12),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  decoration: BoxDecoration(color: pending ? const Color(0xFFFFF5E5) : approved ? const Color(0xFFEAF8EF) : const Color(0xFFF2F5F9),
+                    borderRadius: BorderRadius.circular(10)),
+                  child: Row(children: [
+                    Icon(pending ? Icons.hourglass_top_rounded : approved ? Icons.check_circle_outline_rounded : Icons.radio_button_unchecked_rounded,
+                      size: 16, color: pending ? Colors.orange : approved ? Colors.green : Colors.blueGrey),
+                    const SizedBox(width: 7),
+                    Text(statusText, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
+                      color: pending ? Colors.orange.shade800 : approved ? Colors.green.shade800 : Colors.blueGrey)),
+                  ])),
+                const SizedBox(height: 12),
                 if (canClaim)
                   FilledButton.icon(
                     onPressed: taskSubmitting ? null : () => _submitTask(taskId),
@@ -2070,12 +2116,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
   List<Map<String, dynamic>> notifications = [];
   bool loading = false;
   String? error;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     refresh();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
   }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); super.dispose(); }
 
   Future<void> refresh() async {
     if (loading) return;
@@ -2086,6 +2137,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
           .select('id,user_id,title,body,created_at,read_at')
           .order('created_at', ascending: false)
           .limit(50);
+      if (!mounted) return;
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        final unreadIds = rows.where((row) => row['user_id'] == user.id && row['read_at'] == null)
+            .map((row) => row['id']).whereType<Object>().toList();
+        if (unreadIds.isNotEmpty) {
+          final now = DateTime.now().toUtc().toIso8601String();
+          await Supabase.instance.client.from('app_notifications').update({'read_at': now})
+              .eq('user_id', user.id).isFilter('read_at', null);
+          for (final row in rows) { if (row['user_id'] == user.id && row['read_at'] == null) row['read_at'] = now; }
+        }
+      }
       if (!mounted) return;
       setState(() {
         notifications = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
@@ -2117,6 +2180,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  Future<void> openNotification(Map<String, dynamic> item) async {
+    await markAsRead(item);
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl, child: AlertDialog(
+        title: Text(item['title']?.toString() ?? 'إشعار من Reward'),
+        content: SingleChildScrollView(child: Text(item['body']?.toString() ?? '')),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+      )));
+  }
+
   String _dateLabel(dynamic value) {
     final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
     if (date == null) return '';
@@ -2127,16 +2201,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(
-        title: const Text('الإشعارات'),
-        actions: [
-          IconButton(
-            tooltip: 'تحديث الإشعارات',
-            onPressed: loading ? null : refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('الإشعارات')),
       body: RefreshIndicator(
         onRefresh: refresh,
         child: loading && notifications.isEmpty
@@ -2167,7 +2232,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                             color: Colors.white,
                             elevation: 0,
                             child: ListTile(
-                              onTap: () => markAsRead(item),
+                              onTap: () => openNotification(item),
                               leading: CircleAvatar(
                                 backgroundColor: unread ? const Color(0xFFE7F2FF) : const Color(0xFFF0F1F4),
                                 child: Icon(
@@ -2210,10 +2275,29 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
   List<Map<String, dynamic>> tickets = [];
   bool loading = false;
   bool sending = false;
+  bool adminOnline = false;
   String? error;
+  Timer? _refreshTimer;
+  Timer? _presenceTimer;
 
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() {
+    super.initState();
+    refresh();
+    checkAdminPresence();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 25), (_) => refresh());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => checkAdminPresence());
+  }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); _presenceTimer?.cancel(); super.dispose(); }
+
+  Future<void> checkAdminPresence() async {
+    try {
+      final value = await Supabase.instance.client.rpc('is_support_admin_online');
+      if (mounted) setState(() => adminOnline = value == true);
+    } catch (_) { if (mounted) setState(() => adminOnline = false); }
+  }
 
   Future<void> refresh() async {
     if (loading) return;
@@ -2339,6 +2423,27 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
     }
   }
 
+  Widget chatBubble(String label, String message, dynamic timestamp, {required bool fromAdmin}) {
+    final date = DateTime.tryParse(timestamp?.toString() ?? '')?.toLocal();
+    final time = date == null ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} • ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    final color = fromAdmin ? const Color(0xFFEAF2FF) : const Color(0xFFF1F4F8);
+    return Align(alignment: fromAdmin ? Alignment.centerLeft : Alignment.centerRight,
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 330),
+        child: Container(margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: fromAdmin ? const Color(0xFFD8E6FA) : const Color(0xFFE4E9F0))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12,
+              color: fromAdmin ? brandBlue : const Color(0xFF526174))),
+            const SizedBox(height: 6), Text(message, style: const TextStyle(height: 1.4)),
+            if (time.isNotEmpty) ...[const SizedBox(height: 7), Align(alignment: AlignmentDirectional.bottomEnd,
+              child: Text(time, style: const TextStyle(fontSize: 10, color: Colors.black45)))],
+          ]),
+        ),
+      ),
+    );
+  }
+
   void showTicket(Map<String, dynamic> t) {
     final isClosed = t['status']?.toString() == 'closed';
     showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true,
@@ -2352,25 +2457,21 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
               Text('الحالة: ' + statusLabel(t['status']?.toString() ?? ''),
                 style: TextStyle(color: statusColor(t['status']?.toString() ?? ''))),
               const SizedBox(height: 14),
-              const Text('المحادثة', style: TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(14)),
-                child: Text(t['message']?.toString() ?? ''),
-              ),
-              if ((t['admin_reply']?.toString() ?? '').trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: brandBlue.withOpacity(.08), borderRadius: BorderRadius.circular(14)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('رد فريق الدعم', style: TextStyle(fontWeight: FontWeight.w800, color: brandBlue)),
-                    const SizedBox(height: 5), Text(t['admin_reply'].toString()),
-                  ]),
-                ),
-              ] else ...[
-                const SizedBox(height: 12),
+              const Text('المحادثة', style: TextStyle(fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+              ...(() {
+                final raw = t['message']?.toString() ?? '';
+                final parts = raw.split('[متابعة من المستخدم] ');
+                final widgets = <Widget>[chatBubble('أنت', parts.first.trim(), t['created_at'], fromAdmin: false)];
+                for (final part in parts.skip(1)) {
+                  if (part.trim().isNotEmpty) widgets.add(chatBubble('متابعة منك', part.trim(), t['updated_at'], fromAdmin: false));
+                }
+                final adminReply = t['admin_reply']?.toString() ?? '';
+                if (adminReply.trim().isNotEmpty) widgets.add(chatBubble('فريق الدعم', adminReply, t['updated_at'], fromAdmin: true));
+                return widgets;
+              })(),
+              if ((t['admin_reply']?.toString() ?? '').trim().isEmpty) ...[
+                const SizedBox(height: 8),
                 const Text('لم يصل رد من فريق الدعم بعد.', style: TextStyle(color: Colors.black54)),
               ],
               const SizedBox(height: 12),
@@ -2396,9 +2497,13 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
   @override
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('الدعم والشكاوى'), actions: [
-        IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث'),
-      ]),
+      appBar: AppBar(title: Row(children: [
+        const Expanded(child: Text('الدعم والشكاوى')),
+        Container(width: 9, height: 9, decoration: BoxDecoration(
+          color: adminOnline ? Colors.green : Colors.grey, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(adminOnline ? 'متصل' : 'غير متصل', style: const TextStyle(fontSize: 12)),
+      ])),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: sending ? null : createTicket,
         icon: const Icon(Icons.add_comment_outlined), label: const Text('طلب دعم جديد')),
