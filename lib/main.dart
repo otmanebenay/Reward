@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -50,6 +51,9 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   int points = 0;
   int reservedPoints = 0;
+  bool notificationsLoading = false;
+  int unreadNotificationCount = 0;
+  Timer? _homeRefreshTimer;
   final entries = <Entry>[];
   final firstNameController = TextEditingController();
   final lastNameController = TextEditingController();
@@ -71,7 +75,11 @@ class _HomePageState extends State<HomePage> {
   bool isRewardAdmin = false;
   bool profileLoading = false;
   bool profileSaving = false;
+  bool profileMediaBusy = false;
   bool profileLoaded = false;
+  String? identityVerificationStatus;
+  String? identityReviewReason;
+  Map<String, Map<String, dynamic>> activeRestrictions = {};
   Map<String, dynamic> profileData = {};
   List<Map<String, dynamic>> myReferrals = [];
   bool referralsLoading = false;
@@ -79,11 +87,16 @@ class _HomePageState extends State<HomePage> {
   bool tasksLoading = false;
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
+  Map<String, bool> offerProviderVisibility = {
+    'offerwall': true, 'cpx_research': true, 'cpalead': true, 'tplayad': true,
+  };
   final Map<String, Map<String, dynamic>> latestTaskCompletions = {};
+  final Map<String, Map<String, dynamic>> taskProgressById = {};
 
   @override
   void dispose() {
     authSubscription?.cancel();
+    _homeRefreshTimer?.cancel();
     firstNameController.dispose();
     lastNameController.dispose();
     emailController.dispose();
@@ -101,8 +114,19 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadWallet();
     _loadProfile();
+    _loadRestrictions();
     _loadReferralStats();
     _loadTasks();
+    _loadOfferProviderVisibility();
+    _loadUnreadNotificationCount();
+    _homeRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (!mounted) return;
+      _loadUnreadNotificationCount();
+      if (Supabase.instance.client.auth.currentUser != null) {
+        _loadRestrictions();
+        _refreshCurrentTab();
+      }
+    });
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
@@ -120,19 +144,25 @@ class _HomePageState extends State<HomePage> {
         if (data.session != null) {
           await _loadWallet();
           await _loadProfile();
+          await _loadRestrictions();
           await _loadReferralStats();
           await _loadTasks();
+          await _loadUnreadNotificationCount();
+          await _loadOfferProviderVisibility();
           await _checkRewardAdmin();
         } else {
+          await _loadUnreadNotificationCount();
           setState(() {
             points = 0;
             reservedPoints = 0;
             entries.clear();
             profileData.clear();
+            activeRestrictions.clear();
             profileLoaded = false;
             myReferrals.clear();
             availableTasks.clear();
             latestTaskCompletions.clear();
+        taskProgressById.clear();
           });
         }
       }
@@ -204,12 +234,22 @@ class _HomePageState extends State<HomePage> {
     try {
       final row = await Supabase.instance.client
           .from('profiles')
-          .select('first_name,last_name,date_of_birth,city,postal_code,referral_code')
+          .select('first_name,last_name,date_of_birth,city,postal_code,referral_code,username,public_id,avatar_url,avatar_path')
           .eq('id', user.id)
           .maybeSingle();
+      final verificationRows = await Supabase.instance.client
+          .from('id_verification_requests')
+          .select('status,review_reason')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(1);
       if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      final latestVerification = verificationRows.isEmpty
+          ? null : Map<String, dynamic>.from(verificationRows.first as Map);
       setState(() {
         profileData = row == null ? {} : Map<String, dynamic>.from(row);
+        identityVerificationStatus = latestVerification?['status']?.toString();
+        identityReviewReason = latestVerification?['review_reason']?.toString();
         profileLoaded = true;
       });
     } catch (_) {
@@ -219,15 +259,226 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  String _imageExtension(XFile file) {
+    final ext = file.name.split('.').last.toLowerCase();
+    return const ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : '';
+  }
+
+  String _imageMime(String ext) {
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg': return 'image/jpeg';
+      case 'png': return 'image/png';
+      case 'webp': return 'image/webp';
+      default: return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _pickAndUploadAvatar() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || profileMediaBusy) return;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 86, maxWidth: 1600, maxHeight: 1600,
+      );
+      if (file == null) return;
+      final ext = _imageExtension(file);
+      if (ext.isEmpty) {
+        notice('الصيغ المسموحة: JPG وPNG وWEBP.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        notice('حجم الصورة الشخصية يجب ألا يتجاوز 5 ميغابايت.');
+        return;
+      }
+      setState(() => profileMediaBusy = true);
+      final client = Supabase.instance.client;
+      final path = '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await client.storage.from('profile-avatars').uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: _imageMime(ext), upsert: true),
+      );
+      final oldPath = profileData['avatar_path']?.toString();
+      final url = client.storage.from('profile-avatars').getPublicUrl(path);
+      await client.from('profiles').update({'avatar_url': url, 'avatar_path': path}).eq('id', user.id);
+      if (oldPath != null && oldPath.isNotEmpty && oldPath != path) {
+        try { await client.storage.from('profile-avatars').remove([oldPath]); } catch (_) {}
+      }
+      await _loadProfile();
+      if (mounted) notice('تم تحديث صورتك الشخصية.');
+    } catch (_) {
+      if (mounted) notice('تعذر رفع الصورة الشخصية. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => profileMediaBusy = false);
+    }
+  }
+
+  Future<void> _deleteAvatar() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final path = profileData['avatar_path']?.toString();
+    if (user == null || path == null || path.isEmpty || profileMediaBusy) return;
+    setState(() => profileMediaBusy = true);
+    try {
+      await Supabase.instance.client.storage.from('profile-avatars').remove([path]);
+      await Supabase.instance.client.from('profiles')
+          .update({'avatar_url': null, 'avatar_path': null}).eq('id', user.id);
+      await _loadProfile();
+      if (mounted) notice('تم حذف الصورة الشخصية.');
+    } catch (_) {
+      if (mounted) notice('تعذر حذف الصورة الشخصية. حاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => profileMediaBusy = false);
+    }
+  }
+
+  Future<void> _submitIdentityVerification() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || profileMediaBusy || identityVerificationStatus == 'pending' ||
+        identityVerificationStatus == 'approved') return;
+    try {
+      final picker = ImagePicker();
+      final front = await picker.pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 2200);
+      if (front == null) return;
+      final back = await picker.pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 2200);
+      if (back == null) return;
+      final frontExt = _imageExtension(front);
+      final backExt = _imageExtension(back);
+      if (frontExt.isEmpty || backExt.isEmpty) {
+        notice('الصيغ المسموحة لصور الهوية: JPG وPNG وWEBP.');
+        return;
+      }
+      final frontBytes = await front.readAsBytes();
+      final backBytes = await back.readAsBytes();
+      if (frontBytes.length > 8 * 1024 * 1024 || backBytes.length > 8 * 1024 * 1024) {
+        notice('يجب ألا يتجاوز حجم كل صورة 8 ميغابايت.');
+        return;
+      }
+      setState(() => profileMediaBusy = true);
+      final client = Supabase.instance.client;
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final frontPath = '${user.id}/${stamp}_front.$frontExt';
+      final backPath = '${user.id}/${stamp}_back.$backExt';
+      try {
+        await client.storage.from('identity-documents').uploadBinary(
+          frontPath, frontBytes, fileOptions: FileOptions(contentType: _imageMime(frontExt)),
+        );
+        await client.storage.from('identity-documents').uploadBinary(
+          backPath, backBytes, fileOptions: FileOptions(contentType: _imageMime(backExt)),
+        );
+        await client.from('id_verification_requests').insert({
+          'user_id': user.id,
+          'front_image_path': frontPath,
+          'back_image_path': backPath,
+          'status': 'pending',
+        });
+      } catch (_) {
+        try { await client.storage.from('identity-documents').remove([frontPath, backPath]); } catch (_) {}
+        rethrow;
+      }
+      await _loadProfile();
+      if (mounted) notice('تم إرسال صور الهوية للمراجعة اليدوية. ستظهر النتيجة في حسابك.');
+    } catch (_) {
+      if (mounted) notice('تعذر إرسال طلب التوثيق. قد يكون لديك طلب قيد المراجعة بالفعل.');
+    } finally {
+      if (mounted) setState(() => profileMediaBusy = false);
+    }
+  }
+
+  Future<void> _loadRestrictions() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => activeRestrictions.clear());
+      return;
+    }
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final rows = await Supabase.instance.client
+          .from('user_service_restrictions')
+          .select('id,service_key,reason,starts_at,ends_at')
+          .eq('user_id', user.id)
+          .isFilter('revoked_at', null)
+          .lte('starts_at', now)
+          .or('ends_at.is.null,ends_at.gt.$now');
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      final next = <String, Map<String, dynamic>>{};
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        next[row['service_key'].toString()] = row;
+      }
+      setState(() => activeRestrictions = next);
+    } catch (_) {
+      // Keep the last known restriction state if a refresh temporarily fails.
+    }
+  }
+
+  bool _isRestricted(String service) =>
+      activeRestrictions.containsKey('app') || activeRestrictions.containsKey(service);
+
+  String _restrictionReason(String service) {
+    final row = activeRestrictions[service] ?? activeRestrictions['app'];
+    final reason = row?['reason']?.toString().trim() ?? '';
+    return reason.isEmpty ? 'تم تقييد هذه الخدمة مؤقتاً من الإدارة.' : reason;
+  }
+
+  String _restrictionLabel(String service) {
+    switch (service) {
+      case 'app': return 'التطبيق بالكامل';
+      case 'tasks': return 'المهام والتحديات';
+      case 'offers': return 'العروض';
+      case 'referrals': return 'الإحالات';
+      case 'store': return 'المتجر';
+      case 'topups': return 'تعبئة الرصيد';
+      case 'support': return 'الدعم';
+      default: return service;
+    }
+  }
+
+  Widget _restrictionCard(String service) => Card(
+    color: const Color(0xFFFFF5F2),
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: Color(0xFFF2C7BC))),
+    child: ListTile(
+      leading: const Icon(Icons.lock_outline_rounded, color: Color(0xFFB54735)),
+      title: Text('خدمة ${_restrictionLabel(service)} مقيّدة',
+        style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF9E3829))),
+      subtitle: Text(_restrictionReason(service)),
+    ),
+  );
+
+  Widget restrictedAppScreen() => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('حالة الحساب')),
+      body: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.lock_person_rounded, size: 64, color: Color(0xFFB54735)),
+          const SizedBox(height: 16),
+          const Text('تم تقييد الوصول إلى التطبيق',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          Text(_restrictionReason('app'), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          if (!_isRestricted('support'))
+            FilledButton.icon(onPressed: _openSupportCenter,
+              icon: const Icon(Icons.support_agent_rounded), label: const Text('التواصل مع الدعم')),
+          TextButton(onPressed: signOut, child: const Text('تسجيل الخروج')),
+        ]),
+      )),
+    ),
+  );
+
   Future<void> _refreshAccount() async {
     await Future.wait([
       _loadProfile(),
+      _loadRestrictions(),
       _loadReferralStats(),
       _loadWallet(),
     ]);
   }
 
   Future<void> _inviteFriends() async {
+    if (_isRestricted('referrals')) { notice(_restrictionReason('referrals')); return; }
     if (profileLoading) return;
     var code = profileData['referral_code']?.toString().trim() ?? '';
     if (code.isEmpty) {
@@ -388,6 +639,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() {
         availableTasks = [];
         latestTaskCompletions.clear();
+        taskProgressById.clear();
       });
       return;
     }
@@ -396,7 +648,7 @@ class _HomePageState extends State<HomePage> {
       final client = Supabase.instance.client;
       final taskRows = await client
           .from('tasks')
-          .select('id,title_ar,description_ar,task_type,reward_points,daily_limit')
+          .select('id,title_ar,description_ar,task_type,reward_points,daily_limit,task_config,reward_tiers,max_participants')
           .eq('is_active', true)
           .order('created_at', ascending: false);
       final completionRows = await client
@@ -404,6 +656,13 @@ class _HomePageState extends State<HomePage> {
           .select('task_id,status,completed_at')
           .eq('user_id', user.id)
           .order('completed_at', ascending: false);
+      final progressRows = await client.rpc('get_my_task_progress');
+      await _loadWallet();
+      final progressById = <String, Map<String, dynamic>>{};
+      for (final raw in progressRows as List) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        progressById[row['task_id'].toString()] = row;
+      }
       final latest = <String, Map<String, dynamic>>{};
       for (final raw in completionRows) {
         final row = Map<String, dynamic>.from(raw as Map);
@@ -418,6 +677,9 @@ class _HomePageState extends State<HomePage> {
         latestTaskCompletions
           ..clear()
           ..addAll(latest);
+        taskProgressById
+          ..clear()
+          ..addAll(progressById);
       });
     } catch (_) {
       if (mounted) notice('تعذر تحميل المهام الآن. حاول تحديث الصفحة.');
@@ -426,33 +688,110 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _submitTask(String taskId) async {
-    if (taskSubmitting) return;
+  Future<bool> _submitTask(String taskId, {String? proofReference}) async {
+    if (taskSubmitting) return false;
     setState(() => taskSubmitting = true);
     try {
-      await Supabase.instance.client.rpc(
-        'submit_task_completion',
-        params: {'p_task_id': taskId},
-      );
+      if (proofReference == null) {
+        await Supabase.instance.client.rpc(
+          'submit_task_completion',
+          params: {'p_task_id': taskId},
+        );
+      } else {
+        await Supabase.instance.client.rpc(
+          'submit_task_completion_with_proof',
+          params: {'p_task_id': taskId, 'p_proof_reference': proofReference},
+        );
+      }
       await _loadTasks();
       await _loadWallet();
-      if (mounted) notice('تم تسجيل إنجاز المهمة والتحقق منه حسب نوعها.');
+      if (mounted) notice('تم إرسال إنجاز المهمة إلى التحقق.');
+      return true;
     } on PostgrestException catch (e) {
       if (mounted) {
         final message = e.message.toLowerCase();
-        if (message.contains('task_limit_reached') || e.code == '23505') {
+        if (message.contains('service_restricted')) {
+          notice('تم تقييد خدمة المهام في حسابك. ' + _restrictionReason('tasks'));
+        } else if (message.contains('task_limit_reached') || e.code == '23505') {
           notice('لقد حصلت على مكافأة هذه المهمة بالفعل ضمن الفترة المسموحة.');
         } else if (message.contains('task_not_available') || e.code == 'P0002') {
           notice('هذه المهمة لم تعد متاحة.');
+        } else if (message.contains('task_proof_required') || message.contains('invalid_task_proof')) {
+          notice('تعذر التحقق من الإثبات. أعد إرفاقه وتأكد من صحته.');
         } else {
           notice('تعذر تسجيل المهمة. حاول مرة أخرى لاحقاً.');
         }
       }
+      return false;
     } catch (_) {
       if (mounted) notice('تعذر الاتصال بالخادم. لم تتم إضافة أي نقاط.');
+      return false;
     } finally {
       if (mounted) setState(() => taskSubmitting = false);
     }
+  }
+
+  Future<void> _submitManualTask(String taskId, Map<String, dynamic> config) async {
+    final method = config['proof_method']?.toString() ?? 'admin_review';
+    if (method == 'url') {
+      final controller = TextEditingController();
+      final formKey = GlobalKey<FormState>();
+      final value = await showDialog<String>(context: context,
+        builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+          title: const Text('إرفاق رابط الإثبات'),
+          content: Form(key: formKey, child: TextFormField(
+            controller: controller, keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'رابط يبدأ بـ https://'),
+            validator: (v) {
+              final uri = Uri.tryParse(v?.trim() ?? '');
+              return uri == null || uri.scheme != 'https' || uri.host.isEmpty
+                  ? 'أدخل رابطاً صحيحاً وآمناً يبدأ بـ https://' : null;
+            },
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(onPressed: () {
+              if (formKey.currentState?.validate() != true) return;
+              Navigator.pop(ctx, controller.text.trim());
+            }, child: const Text('إرسال الإثبات')),
+          ],
+        )));
+      controller.dispose();
+      if (value != null) await _submitTask(taskId, proofReference: value);
+      return;
+    }
+    if (method == 'image') {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) return;
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 88, maxWidth: 2000, maxHeight: 2000,
+      );
+      if (file == null) return;
+      final ext = _imageExtension(file);
+      if (ext.isEmpty) {
+        notice('الصيغ المسموحة للإثبات: JPG وPNG وWEBP.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 8 * 1024 * 1024) {
+        notice('حجم صورة الإثبات يجب ألا يتجاوز 8 ميغابايت.');
+        return;
+      }
+      final path = '${user.id}/${taskId}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      try {
+        await Supabase.instance.client.storage.from('task-proofs').uploadBinary(
+          path, bytes, fileOptions: FileOptions(contentType: _imageMime(ext)),
+        );
+        final submitted = await _submitTask(taskId, proofReference: path);
+        if (!submitted) {
+          try { await Supabase.instance.client.storage.from('task-proofs').remove([path]); } catch (_) {}
+        }
+      } catch (_) {
+        if (mounted) notice('تعذر رفع صورة الإثبات. حاول مرة أخرى.');
+      }
+      return;
+    }
+    await _submitTask(taskId);
   }
 
   Future<void> _checkRewardAdmin() async {
@@ -462,38 +801,63 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => isRewardAdmin = true);
     } catch (_) { if (mounted) setState(() => isRewardAdmin = false); }
   }
-  Future<void> _openOfferwall() async {
+
+  Future<void> _loadOfferProviderVisibility() async {
     try {
-      final response = await Supabase.instance.client.functions.invoke('offerwall-gg-link');
-      final data = response.data;
-      if (response.status != 200 || data is! Map || data['url'] is! String) {
-        final message = data is Map ? data['message']?.toString() : null;
-        notice(message ?? 'تعذر فتح العروض الآن. حاول لاحقاً.');
-        return;
+      final rows = await Supabase.instance.client
+          .from('offer_provider_settings')
+          .select('provider_key,is_enabled');
+      final next = <String, bool>{};
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final key = row['provider_key']?.toString();
+        if (key != null) next[key] = row['is_enabled'] == true;
       }
-      final uri = Uri.tryParse(data['url'] as String);
-      if (uri == null || uri.host != 'offerwall.gg') {
-        notice('تعذر إنشاء رابط آمن للعروض.');
-        return;
+      if (!mounted) return;
+      setState(() {
+        offerProviderVisibility = {
+          'offerwall': next['offerwall'] ?? true,
+          'cpx_research': next['cpx_research'] ?? true,
+          'cpalead': next['cpalead'] ?? true,
+          'tplayad': next['tplayad'] ?? true,
+        };
+      });
+    } catch (_) {
+      // Keep existing cards visible if settings cannot be fetched.
+    }
+  }
+
+  Future<void> _openOfferwall() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
+    if (Supabase.instance.client.auth.currentUser == null) {
+      notice('سجّل الدخول أولاً لعرض المهام المتاحة.');
+      return;
+    }
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'offerwall-gg-link',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      final rawUrl = data is Map ? data['url']?.toString() ?? '' : '';
+      final uri = Uri.tryParse(rawUrl);
+      if (response.status != 200 || uri == null ||
+          uri.scheme != 'https' || uri.host != 'offerwall.gg') {
+        throw Exception('invalid_offerwall_link');
       }
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => OfferwallWebViewPage(uri: uri),
       ));
-    } on FunctionException catch (e) {
-      if (mounted) {
-        final details = e.details;
-        if (details is Map && details['error'] == 'daily_offer_limit_reached') {
-          notice('لقد أكملت الحد اليومي وهو 5 عروض. عُد غداً.');
-        } else {
-          notice('تعذر الاتصال بخدمة العروض. حاول مجدداً.');
-        }
-      }
+      await _loadWallet();
+    } on FunctionException {
+      if (mounted) notice('تعذر فتح Offerwall.GG حالياً. حاول لاحقاً.');
     } catch (_) {
-      if (mounted) notice('تعذر فتح العروض الآن. تحقق من اتصال الإنترنت.');
+      if (mounted) notice('تعذر فتح Offerwall.GG حالياً. حاول لاحقاً.');
     }
   }
 
   Future<void> _openTplayad() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
       notice('يرجى تسجيل الدخول أولاً لفتح عروض TPlayAd.');
@@ -514,7 +878,32 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openCpxResearch() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
+    if (Supabase.instance.client.auth.currentUser == null) {
+      notice('يرجى تسجيل الدخول أولاً لعرض استبيانات CPX Research.');
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const CpxResearchSurveysPage(),
+    ));
+    await _loadWallet();
+  }
+
+  Future<void> _openCpaLead() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
+    if (Supabase.instance.client.auth.currentUser == null) {
+      notice('سجّل الدخول أولاً لعرض عروض CPAlead.');
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const CpaLeadOffersPage(),
+    ));
+    await _loadWallet();
+  }
+
   Future<void> _openTopUp() async {
+    if (_isRestricted('topups')) { notice(_restrictionReason('topups')); return; }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
   }
@@ -526,9 +915,68 @@ class _HomePageState extends State<HomePage> {
   void notice(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
 
+  Future<void> _openSupportCenter() async {
+    if (_isRestricted('support')) { notice(_restrictionReason('support')); return; }
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportCenterPage()));
+  }
+
+  Future<void> _openRewardStore() async {
+    if (_isRestricted('store')) { notice(_restrictionReason('store')); return; }
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RewardStorePage()));
+    await _loadWallet();
+  }
+
+  Future<void> _loadUnreadNotificationCount() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => unreadNotificationCount = 0);
+      return;
+    }
+    try {
+      final client = Supabase.instance.client;
+      final personalRows = await client.from('app_notifications')
+          .select('id').eq('user_id', user.id).isFilter('read_at', null);
+      final broadcastRows = await client.from('app_notifications')
+          .select('id').isFilter('user_id', null).isFilter('read_at', null);
+      final receipts = await client.from('app_notification_reads')
+          .select('notification_id').eq('user_id', user.id);
+      final readIds = receipts.map((row) => row['notification_id'].toString()).toSet();
+      final unreadBroadcastCount = broadcastRows
+          .where((row) => !readIds.contains(row['id'].toString())).length;
+      if (mounted && Supabase.instance.client.auth.currentUser?.id == user.id) {
+        setState(() => unreadNotificationCount = personalRows.length + unreadBroadcastCount);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const NotificationsPage(),
+    ));
+    await _loadUnreadNotificationCount();
+  }
+
+  Future<void> _refreshCurrentTab() async {
+    switch (tab) {
+      case 0:
+        await Future.wait([_loadWallet(), _loadProfile(), _loadRestrictions(), _loadReferralStats(), _loadTasks()]);
+        break;
+      case 1:
+        await Future.wait([_loadTasks(), _loadOfferProviderVisibility()]);
+        break;
+      case 2:
+        await _loadWallet();
+        break;
+      case 3:
+        await _refreshAccount();
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
+    if (user != null && _isRestricted('app')) return restrictedAppScreen();
     if (isPasswordRecovery) {
       return Directionality(
         textDirection: TextDirection.rtl,
@@ -565,9 +1013,33 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: background,
-          title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
-          actions: [IconButton(onPressed: () => notice('لا توجد إشعارات جديدة'),
-            icon: const Icon(Icons.notifications_none_rounded))],
+          leading: tab == 0 ? null : IconButton(
+            tooltip: 'رجوع إلى الخلف',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => setState(() => tab = 0),
+          ),
+          title: Text(tab == 1 ? 'مهام يومية وتحديات' : 'Reward', style: const TextStyle(fontWeight: FontWeight.w800)),
+          actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: IconButton(
+                tooltip: 'الإشعارات',
+                onPressed: _openNotifications,
+                icon: Stack(clipBehavior: Clip.none, children: [
+                  const Icon(Icons.notifications_none_rounded),
+                  if (unreadNotificationCount > 0)
+                    PositionedDirectional(end: -7, top: -5, child: Container(
+                      constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: Text(unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                    )),
+                ]),
+              ),
+            ),
+          ],
         ),
         body: SafeArea(child: IndexedStack(index: tab, children: pages)),
         bottomNavigationBar: NavigationBar(
@@ -595,19 +1067,27 @@ class _HomePageState extends State<HomePage> {
     ]),
     const SizedBox(height: 8),
     Row(children: [
-      Expanded(child: taskCard(Icons.play_circle_fill, 'شاهد فيديو', 'اكسب نقاطا')),
-      const SizedBox(width: 12),
-      Expanded(child: taskCard(Icons.assignment, 'استطلاع رأي', 'شارك برأيك')),
-    ]),
-    const SizedBox(height: 12),
-    Row(children: [
-      Expanded(child: InkWell(onTap: () => setState(() => tab = 1),
-        child: taskCard(Icons.calendar_month, 'المهام اليومية', 'اكتشف المهام المتاحة'))),
+      Expanded(child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: (offerProviderVisibility['cpalead'] ?? true) && !_isRestricted('offers') ? _openCpaLead : null,
+        child: taskCard(Icons.play_circle_fill, 'المهام', 'افتح عروض CPAlead واربح النقاط مباشرة'),
+      )),
       const SizedBox(width: 12),
       Expanded(child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: _inviteFriends,
-        child: taskCard(Icons.people, 'ادع أصدقاءك', 'اربح مع أصدقائك'),
+        onTap: (offerProviderVisibility['cpx_research'] ?? true) && !_isRestricted('offers') ? _openCpxResearch : null,
+        child: taskCard(Icons.assignment, 'استطلاع رأي', 'اعرض الاستبيانات ومكافآتها مباشرة'),
+      )),
+    ]),
+    const SizedBox(height: 12),
+    Row(children: [
+      Expanded(child: InkWell(onTap: _isRestricted('tasks') && _isRestricted('offers') ? null : () => setState(() => tab = 1),
+        child: taskCard(Icons.emoji_events_rounded, 'مهام يومية وتحديات', _isRestricted('tasks') ? 'المهام مقيّدة حالياً' : 'أنجز التحديات واكتشف بقية العروض'))),
+      const SizedBox(width: 12),
+      Expanded(child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _isRestricted('referrals') ? null : _inviteFriends,
+        child: taskCard(Icons.people, 'ادع أصدقاءك', _isRestricted('referrals') ? 'الإحالات مقيّدة حالياً' : 'اربح مع أصدقائك'),
       )),
     ]),
     const SizedBox(height: 24),
@@ -618,7 +1098,7 @@ class _HomePageState extends State<HomePage> {
       title: const Text('اتصالات المغرب • Orange • inwi'),
       subtitle: const Text('طلب تعبئة يدوية ابتداءً من 5 دراهم'),
       trailing: const Icon(Icons.chevron_left),
-      onTap: _openTopUp,
+      onTap: _isRestricted('topups') ? null : _openTopUp,
     )),
     if (isRewardAdmin) Card(color: Colors.white, elevation: 0, child: ListTile(
       leading: const Icon(Icons.admin_panel_settings, color: brandBlue),
@@ -627,21 +1107,31 @@ class _HomePageState extends State<HomePage> {
       trailing: const Icon(Icons.chevron_left),
       onTap: _openAdminTopUps,
     )),
+
+    Card(color: Colors.white, elevation: 0, child: ListTile(
+      leading: const CircleAvatar(backgroundColor: Color(0xFFE7F2FF), child: Icon(Icons.storefront_outlined, color: brandBlue)),
+      title: const Text('متجر النقاط', style: TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: const Text('استبدل نقاطك بمكافآت متاحة وتابع طلباتك'),
+      trailing: const Icon(Icons.chevron_left_rounded), onTap: _isRestricted('store') ? null : _openRewardStore,
+    )),
+    Card(color: Colors.white, elevation: 0, child: ListTile(
+      leading: const CircleAvatar(backgroundColor: Color(0xFFE7F2FF), child: Icon(Icons.support_agent_rounded, color: brandBlue)),
+      title: const Text('الدعم والشكاوى', style: TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: const Text('أرسل استفساراً أو شكوى وتابع رد فريق الدعم'),
+      trailing: const Icon(Icons.chevron_left_rounded), onTap: _openSupportCenter,
+    )),
     const SizedBox(height: 18), const PrototypeNote(),
   ]);
 
   Widget tasks() => RefreshIndicator(
     onRefresh: _loadTasks,
     child: ListView(padding: const EdgeInsets.all(20), children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-        IconButton(onPressed: tasksLoading ? null : _loadTasks,
-          icon: const Icon(Icons.refresh_rounded)),
-      ]),
+      const Text('مهام يومية وتحديات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
-      const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
+      const Text('تابع التحديات اليومية والمهام المتاحة، أو انتقل إلى بقية عروض الربح.'),
       const SizedBox(height: 14),
-      Card(
+      if (_isRestricted('offers')) _restrictionCard('offers'),
+      if ((offerProviderVisibility['offerwall'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -656,7 +1146,37 @@ class _HomePageState extends State<HomePage> {
           onTap: _openOfferwall,
         ),
       ),
-      Card(
+      if ((offerProviderVisibility['cpalead'] ?? true) && !_isRestricted('offers')) Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE9F8EF),
+            child: Icon(Icons.rocket_launch_rounded, color: Color(0xFF168A4A)),
+          ),
+          title: const Text('عروض CPAlead',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('اكتشف عروض التطبيقات واكسب نقاطاً بعد تأكيد الإنجاز.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openCpaLead,
+        ),
+      ),
+      if ((offerProviderVisibility['cpx_research'] ?? true) && !_isRestricted('offers')) Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE7F2FF),
+            child: Icon(Icons.poll_rounded, color: brandBlue),
+          ),
+          title: const Text('استطلاعات CPX Research',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('استكشف الاستبيانات المتاحة ومكافآتها.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openCpxResearch,
+        ),
+      ),
+      if ((offerProviderVisibility['tplayad'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -672,7 +1192,8 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
       const SizedBox(height: 16),
-      if (tasksLoading && availableTasks.isEmpty)
+      if (_isRestricted('tasks')) _restrictionCard('tasks')
+      else if (tasksLoading && availableTasks.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32),
           child: CircularProgressIndicator()))
       else if (availableTasks.isEmpty)
@@ -691,6 +1212,21 @@ class _HomePageState extends State<HomePage> {
         ...availableTasks.map((task) {
           final taskId = task['id'].toString();
           final type = task['task_type']?.toString() ?? '';
+          final config = task['task_config'] is Map
+              ? Map<String, dynamic>.from(task['task_config'] as Map) : <String, dynamic>{};
+          final conditionType = config['condition_type']?.toString() ?? '';
+          final automaticProgress = const ['tasks','referrals','friend_tasks','daily'].contains(conditionType);
+          final progressRow = taskProgressById[taskId] ?? <String, dynamic>{};
+          final progressValue = (progressRow['progress'] as num?)?.toInt() ?? 0;
+          final nextThreshold = (progressRow['next_threshold'] as num?)?.toInt();
+          final firstTier = task['reward_tiers'] is List && (task['reward_tiers'] as List).isNotEmpty
+              ? (task['reward_tiers'] as List).first : null;
+          final configuredThreshold = (conditionType == 'referrals' || conditionType == 'friend_tasks')
+              ? config['friend_count'] : config['threshold'];
+          final fallbackThreshold = int.tryParse(configuredThreshold?.toString() ?? '') ??
+              (firstTier is Map ? int.tryParse(firstTier['threshold']?.toString() ?? '') : null) ?? 1;
+          final progressTarget = nextThreshold ?? fallbackThreshold;
+          final earnedProgressPoints = (progressRow['earned_points'] as num?)?.toInt() ?? 0;
           final completion = latestTaskCompletions[taskId];
           final status = completion?['status']?.toString();
           final completedAt = completion == null
@@ -704,43 +1240,118 @@ class _HomePageState extends State<HomePage> {
           final isDaily = type == 'daily';
           final pending = status == 'pending';
           final approved = status == 'approved' && (!isDaily || completedToday);
-          final canClaim = isDaily && !pending && !approved;
-          final statusText = pending
-              ? 'قيد التحقق'
-              : approved
-                  ? (isDaily ? 'تم اليوم' : 'مكتملة')
-                  : status == 'rejected'
-                      ? 'مرفوضة — يمكنك المحاولة لاحقاً'
-                      : 'متاحة';
-          final typeText = isDaily ? 'مهمة يومية' :
+          final canClaim = isDaily && !automaticProgress && !pending && !approved;
+          final canSubmitManual = conditionType == 'manual' && !pending && !approved;
+          final statusText = automaticProgress
+              ? (nextThreshold == null && progressValue >= fallbackThreshold
+                  ? 'اكتملت مراحل التحدي' : 'التقدم يُحتسب تلقائياً')
+              : pending
+                  ? 'قيد التحقق'
+                  : approved
+                      ? (isDaily ? 'تم اليوم' : 'مكتملة')
+                      : status == 'rejected'
+                          ? 'مرفوضة — يمكنك المحاولة لاحقاً'
+                          : 'متاحة';
+          final typeText = conditionType == 'tasks' ? 'تحدي إكمال المهام' :
+              conditionType == 'referrals' ? 'تحدي دعوة الأصدقاء' :
+              conditionType == 'friend_tasks' ? 'تحدي إنجازات الأصدقاء' :
+              conditionType == 'daily' ? 'تحدٍ يومي' :
+              isDaily ? 'مهمة يومية' :
               type == 'video' ? 'مشاهدة إعلان' :
               type == 'survey' ? 'استطلاع' :
               type == 'offer' ? 'عرض' : 'تحدٍ';
           return Card(
             color: Colors.white,
             elevation: 0,
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: pending ? Colors.orange.withOpacity(.25) : const Color(0xFFE9EEF5))),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Expanded(child: Text(task['title_ar']?.toString() ?? 'مهمة',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-                  Text('+ ${task['reward_points']} نقطة',
-                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w800)),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  CircleAvatar(radius: 22, backgroundColor: const Color(0xFFEAF2FF),
+                    child: Icon(isDaily ? Icons.calendar_today_rounded : type == 'survey' ? Icons.poll_rounded : type == 'video' ? Icons.play_circle_outline_rounded : Icons.task_alt_rounded,
+                      color: brandBlue)),
+                  const SizedBox(width: 11),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(task['title_ar']?.toString() ?? 'مهمة',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                    const SizedBox(height: 5),
+                    Text(typeText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  ])),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(color: const Color(0xFFEAF8EF), borderRadius: BorderRadius.circular(12)),
+                    child: Text('+ ${task['reward_points']} نقطة',
+                      style: const TextStyle(color: Color(0xFF168A4A), fontWeight: FontWeight.w900, fontSize: 12))),
                 ]),
-                const SizedBox(height: 5),
+                const SizedBox(height: 12),
                 Text(task['description_ar']?.toString() ?? typeText,
-                  style: const TextStyle(color: Colors.black54)),
-                const SizedBox(height: 10),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(typeText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                  Text(statusText, style: TextStyle(fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: pending ? Colors.orange : approved ? Colors.green : Colors.blueGrey)),
-                ]),
-                const SizedBox(height: 10),
-                if (canClaim)
+                  style: const TextStyle(color: Color(0xFF5F6B7A), height: 1.45)),
+                if (conditionType == 'manual' && (config['proof_instructions']?.toString() ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(config['proof_instructions'].toString(),
+                    style: const TextStyle(color: Color(0xFF8A6826), fontSize: 12, height: 1.4)),
+                ],
+                if (automaticProgress) ...[
+                  const SizedBox(height: 12),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    const Text('تقدمك في التحدي', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    Text('$progressValue / ${progressTarget > 0 ? progressTarget : 1}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: brandBlue)),
+                  ]),
+                  const SizedBox(height: 7),
+                  ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(
+                    minHeight: 8,
+                    value: progressTarget > 0 ? (progressValue / progressTarget).clamp(0.0, 1.0) : 0,
+                    backgroundColor: const Color(0xFFE9EEF5),
+                    color: const Color(0xFFC6A45A),
+                  )),
+                  if (task['reward_tiers'] is List && (task['reward_tiers'] as List).isNotEmpty) ...[
+                    const SizedBox(height: 9),
+                    Wrap(spacing: 7, runSpacing: 7, children: (task['reward_tiers'] as List)
+                      .whereType<Map>().map((tier) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                        decoration: BoxDecoration(color: const Color(0xFFFFF8E8),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: const Color(0xFFEEDDB7))),
+                        child: Text('عند ${tier['threshold']} إنجاز • ${tier['points']} نقطة',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+                            color: Color(0xFF8A6826))),
+                      )).toList()),
+                  ],
+                  if (earnedProgressPoints > 0) ...[
+                    const SizedBox(height: 6),
+                    Text('مكافآت المراحل المستلمة: $earnedProgressPoints نقطة',
+                      style: const TextStyle(color: Color(0xFF168A4A), fontSize: 12, fontWeight: FontWeight.w800)),
+                  ],
+                ],
+                const SizedBox(height: 12),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  decoration: BoxDecoration(color: pending ? const Color(0xFFFFF5E5) : approved ? const Color(0xFFEAF8EF) : const Color(0xFFF2F5F9),
+                    borderRadius: BorderRadius.circular(10)),
+                  child: Row(children: [
+                    Icon(pending ? Icons.hourglass_top_rounded : approved ? Icons.check_circle_outline_rounded : Icons.radio_button_unchecked_rounded,
+                      size: 16, color: pending ? Colors.orange : approved ? Colors.green : Colors.blueGrey),
+                    const SizedBox(width: 7),
+                    Text(statusText, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
+                      color: pending ? Colors.orange.shade800 : approved ? Colors.green.shade800 : Colors.blueGrey)),
+                  ])),
+                const SizedBox(height: 12),
+                if (automaticProgress)
+                  OutlinedButton.icon(
+                    onPressed: null,
+                    icon: Icon(Icons.auto_awesome_rounded),
+                    label: Text('يتم احتساب التقدم والمكافأة تلقائياً'),
+                  )
+                else if (canSubmitManual)
+                  FilledButton.icon(
+                    onPressed: taskSubmitting ? null : () => _submitManualTask(taskId, config),
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: Text(config['proof_method'] == 'image' ? 'رفع صورة الإثبات' :
+                      config['proof_method'] == 'url' ? 'إرسال رابط الإثبات' : 'إرسال للمراجعة'),
+                  )
+                else if (canClaim)
                   FilledButton.icon(
                     onPressed: taskSubmitting ? null : () => _submitTask(taskId),
                     icon: const Icon(Icons.verified_outlined),
@@ -782,10 +1393,18 @@ class _HomePageState extends State<HomePage> {
             SizedBox(height: 8), Text('لا توجد معاملات بعد')])))
     else
       ...entries.map((e) => Card(color: Colors.white, elevation: 0,
-        child: ListTile(leading: const Icon(Icons.add_circle, color: Colors.green),
+        child: ListTile(
+          leading: Icon(
+            e.amount < 0 ? Icons.remove_circle_outline_rounded : Icons.add_circle_outline_rounded,
+            color: e.amount < 0 ? Colors.red : Colors.green,
+          ),
           title: Text(e.label),
           subtitle: Text('${e.date.day}/${e.date.month}/${e.date.year}'),
-          trailing: Text('+ ${e.amount}')))),
+          trailing: Text(
+            '${e.amount > 0 ? '+' : ''}${e.amount}',
+            style: TextStyle(fontWeight: FontWeight.w900, color: e.amount < 0 ? Colors.red : Colors.green),
+          ),
+        ))),
     const SizedBox(height: 16), const PrototypeNote(),
   ]);
 
@@ -972,7 +1591,7 @@ class _HomePageState extends State<HomePage> {
     try {
       await Supabase.instance.client.auth.signOut();
       if (mounted) {
-        setState(() {});
+        setState(() { tab = 0; });
         notice('تم تسجيل الخروج');
       }
     } catch (_) {
@@ -1024,15 +1643,21 @@ class _HomePageState extends State<HomePage> {
               borderRadius: BorderRadius.circular(24),
             ),
             child: Row(children: [
-              Container(
-                width: 58, height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.16),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24),
+              Stack(clipBehavior: Clip.none, children: [
+                CircleAvatar(
+                  radius: 31,
+                  backgroundColor: Colors.white.withOpacity(0.16),
+                  backgroundImage: (profileData['avatar_url']?.toString().isNotEmpty ?? false)
+                      ? NetworkImage(profileData['avatar_url'].toString()) : null,
+                  child: (profileData['avatar_url']?.toString().isNotEmpty ?? false)
+                      ? null : const Icon(Icons.person_rounded, color: Colors.white, size: 32),
                 ),
-                child: const Icon(Icons.person_rounded, color: Colors.white, size: 32),
-              ),
+                Positioned(bottom: -8, right: -9, child: IconButton(
+                  tooltip: 'تغيير الصورة الشخصية',
+                  onPressed: profileMediaBusy ? null : _pickAndUploadAvatar,
+                  icon: const Icon(Icons.add_a_photo_rounded, color: Colors.white, size: 18),
+                )),
+              ]),
               const SizedBox(width: 14),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(fullName.isEmpty ? 'مرحباً بك في Reward' : fullName,
@@ -1040,10 +1665,72 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 4),
                 Text(user.email ?? 'لا يوجد بريد إلكتروني',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                const SizedBox(height: 4),
+                Row(children: [
+                  Flexible(child: Text('@${profileData['username'] ?? 'user'}  •  ${profileData['public_id'] ?? '—'}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 12, fontWeight: FontWeight.w800))),
+                  IconButton(
+                    tooltip: 'نسخ المعرف العام',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    onPressed: () async {
+                      final publicId = profileData['public_id']?.toString() ?? '';
+                      if (publicId.isEmpty) return;
+                      await Clipboard.setData(ClipboardData(text: publicId));
+                      if (mounted) notice('تم نسخ المعرف العام.');
+                    },
+                    icon: const Icon(Icons.copy_rounded, color: Color(0xFFFFD98A), size: 15),
+                  ),
+                  if (identityVerificationStatus == 'approved') ...[
+                    const SizedBox(width: 5),
+                    const Icon(Icons.verified_rounded, color: Color(0xFF75E0A1), size: 17),
+                  ],
+                ]),
               ])),
               const Icon(Icons.verified_user_outlined, color: Color(0xFF8CE7FF)),
             ]),
           ),
+          const SizedBox(height: 14),
+          Card(
+            color: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: ListTile(
+              leading: Icon(
+                identityVerificationStatus == 'approved' ? Icons.verified_rounded : Icons.badge_outlined,
+                color: identityVerificationStatus == 'approved' ? Colors.green : brandBlue,
+              ),
+              title: Text(identityVerificationStatus == 'approved'
+                  ? 'الحساب موثّق' : 'توثيق الهوية (اختياري)',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                identityVerificationStatus == 'approved' ? 'تمت مراجعة هويتك واعتمادها. سيتم حذف الصور بعد 90 يوماً من قرار المراجعة.' :
+                identityVerificationStatus == 'pending' ? 'طلبك قيد المراجعة اليدوية.' :
+                identityVerificationStatus == 'rejected'
+                    ? 'تم رفض الطلب: ${identityReviewReason ?? 'راجع الإدارة لمزيد من التفاصيل.'} سيتم حذف الصور بعد 90 يوماً من قرار المراجعة.'
+                    : 'أرسل صورة الوجه الأمامي والخلفي لبطاقة الهوية للمراجعة. الصور خاصة وتُحذف تلقائياً بعد 90 يوماً من قرار المراجعة.',
+              ),
+              trailing: identityVerificationStatus == 'pending' || identityVerificationStatus == 'approved'
+                  ? const Icon(Icons.lock_clock_rounded, color: Colors.black45)
+                  : profileMediaBusy ? const SizedBox(width: 22,height: 22,child: CircularProgressIndicator(strokeWidth: 2))
+                  : IconButton(icon: const Icon(Icons.upload_file_rounded),
+                      onPressed: _submitIdentityVerification),
+            ),
+          ),
+          if (activeRestrictions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('حالة الخدمات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            ...activeRestrictions.keys.map((key) => _restrictionCard(key)),
+          ],
+          if (profileData['avatar_path'] != null)
+            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              onPressed: profileMediaBusy ? null : _deleteAvatar,
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              label: const Text('حذف الصورة الشخصية'),
+            )),
           const SizedBox(height: 18),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             const Text('المعلومات الشخصية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
@@ -1620,6 +2307,713 @@ class _HomePageState extends State<HomePage> {
 
 
 
+class OfferwallOffersPage extends StatefulWidget {
+  const OfferwallOffersPage({super.key});
+  @override
+  State<OfferwallOffersPage> createState() => _OfferwallOffersPageState();
+}
+
+class _OfferwallOffersPageState extends State<OfferwallOffersPage> {
+  List<Map<String, dynamic>> offers = [];
+  bool loading = true;
+  String? error;
+  Timer? refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadOffers();
+    refreshTimer = Timer.periodic(const Duration(seconds: 120), (_) => loadOffers());
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadOffers() async {
+    if (loading && offers.isNotEmpty) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'offerwall-gg-offers',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['status'] != 'success') {
+        final reason = data is Map ? data['error']?.toString() : null;
+        throw Exception(reason ?? 'تعذر تحميل العروض');
+      }
+      final raw = data['offers'];
+      final next = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      setState(() { offers = next; loading = false; error = null; });
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      final details = e.details;
+      setState(() {
+        loading = false;
+        error = details is Map && details['error'] == 'client_ip_unavailable'
+            ? 'تعذر تحديد اتصال الإنترنت الخاص بجهازك. أعد المحاولة بعد لحظات.'
+            : 'تعذر جلب العروض حالياً. حاول لاحقاً.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { loading = false; error = 'تعذر تحميل العروض. تحقق من اتصال الإنترنت وحاول لاحقاً.'; });
+    }
+  }
+
+  Future<void> openOffer(Map<String, dynamic> offer) async {
+    final raw = offer['click_url']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' || uri.host != 'offerwall.gg') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط العرض غير صالح.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+    if (mounted) await loadOffers();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('عروض متنوعة')),
+      body: loading && offers.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error != null && offers.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 90),
+                  const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.blueGrey),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54)),
+                  ),
+                ])
+              : offers.isEmpty
+                  ? ListView(children: const [
+                      SizedBox(height: 90),
+                      Icon(Icons.local_offer_outlined, size: 52, color: brandBlue),
+                      SizedBox(height: 12),
+                      Center(child: Text('لا توجد عروض متاحة الآن',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 28),
+                        child: Text('تتغير العروض حسب بلدك وجهازك. سنبحث عن عروض جديدة تلقائياً.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54)),
+                      ),
+                    ])
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF7EF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(children: [
+                            Icon(Icons.verified_outlined, color: Color(0xFF168A4A)),
+                            SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'المكافأة المعروضة هي حصتك الصافية 30%، وتضاف بعد تأكيد إتمام العرض.',
+                              style: TextStyle(fontSize: 12, height: 1.4),
+                            )),
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        ...offers.map((offer) {
+                          final variable = offer['reward_is_variable'] == true;
+                          final reward = (offer['reward_points'] as num?)?.round() ?? 0;
+                          final description = offer['description']?.toString() ?? '';
+                          final requirements = offer['requirements']?.toString() ?? '';
+                          final devices = (offer['devices'] as List?)?.map((e) => e.toString()).join('، ') ?? '';
+                          final categories = (offer['categories'] as List?)?.map((e) => e.toString()).join('، ') ?? '';
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xFFE8EDF4)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => openOffer(offer),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      const CircleAvatar(
+                                        backgroundColor: Color(0xFFEAF3FF),
+                                        child: Icon(Icons.local_offer_outlined, color: brandBlue),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
+                                        offer['name']?.toString() ?? 'عرض',
+                                        style: const TextStyle(fontWeight: FontWeight.w900),
+                                      )),
+                                      if (offer['featured'] == true) const Chip(
+                                        label: Text('مميز', style: TextStyle(fontSize: 10)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ]),
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 9),
+                                      Text(description,
+                                        style: const TextStyle(color: Colors.black54, height: 1.35)),
+                                    ],
+                                    if (requirements.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        const Icon(Icons.task_alt_rounded, size: 17, color: brandBlue),
+                                        const SizedBox(width: 7),
+                                        Expanded(child: Text(requirements,
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                      ]),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    Row(children: [
+                                      Expanded(child: _offerwallMetric(
+                                        Icons.stars_rounded,
+                                        (variable ? 'حتى ' : '') + reward.toString() + ' نقطة',
+                                        'مكافأتك الصافية')),
+                                      Expanded(child: _offerwallMetric(
+                                        Icons.devices_rounded, devices.isEmpty ? 'متعدد' : devices, 'الأجهزة')),
+                                      Expanded(child: _offerwallMetric(
+                                        Icons.category_outlined, categories.isEmpty ? 'متنوع' : categories, 'التصنيف')),
+                                    ]),
+                                    const SizedBox(height: 13),
+                                    SizedBox(
+                                      height: 43,
+                                      child: FilledButton(
+                                        onPressed: () => openOffer(offer),
+                                        child: const Text('ابدأ العرض'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        if (loading) const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: LinearProgressIndicator()),
+                        ),
+                        if (error != null) Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(error!, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('يتم تحديث قائمة العروض تلقائياً كل دقيقتين.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black45, fontSize: 11)),
+                      ],
+                    ),
+    ),
+  );
+
+  Widget _offerwallMetric(IconData icon, String value, String label) => Column(
+    children: [
+      Icon(icon, size: 18, color: brandBlue),
+      const SizedBox(height: 4),
+      Text(value, textAlign: TextAlign.center,
+        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+    ],
+  );
+}
+
+class CpaLeadOffersPage extends StatefulWidget {
+  const CpaLeadOffersPage({super.key});
+  @override
+  State<CpaLeadOffersPage> createState() => _CpaLeadOffersPageState();
+}
+
+class _CpaLeadOffersPageState extends State<CpaLeadOffersPage> {
+  List<Map<String, dynamic>> offers = [];
+  bool loading = true;
+  String? error;
+  Timer? refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadOffers();
+    refreshTimer = Timer.periodic(const Duration(seconds: 120), (_) => loadOffers());
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadOffers() async {
+    if (loading && offers.isNotEmpty) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'cpalead-offers',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['status'] != 'success') {
+        final reason = data is Map ? data['error']?.toString() : null;
+        throw Exception(reason ?? 'تعذر تحميل العروض');
+      }
+      final raw = data['offers'];
+      final next = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      setState(() { offers = next; loading = false; error = null; });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { loading = false; error = 'تعذر جلب عروض CPAlead حالياً. حاول لاحقاً.'; });
+    }
+  }
+
+  Future<void> openOffer(Map<String, dynamic> offer) async {
+    final raw = offer['link']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط العرض غير صالح.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+    if (mounted) await loadOffers();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('عروض CPAlead')),
+      body: loading && offers.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error != null && offers.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 90),
+                  const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.blueGrey),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54)),
+                  ),
+                ])
+              : offers.isEmpty
+                  ? ListView(children: const [
+                      SizedBox(height: 90),
+                      Icon(Icons.local_offer_outlined, size: 52, color: brandBlue),
+                      SizedBox(height: 12),
+                      Center(child: Text('لا توجد عروض متاحة الآن',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 28),
+                        child: Text('تتغير العروض حسب بلدك ونوع جهازك. سنبحث عن عروض جديدة تلقائياً.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54)),
+                      ),
+                    ])
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF7EF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(children: [
+                            Icon(Icons.verified_outlined, color: Color(0xFF168A4A)),
+                            SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'المكافأة المعروضة هي حصتك الصافية فقط، وتضاف بعد تأكيد CPAlead لإتمام العرض.',
+                              style: TextStyle(fontSize: 12, height: 1.4),
+                            )),
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        ...offers.map((offer) {
+                          final events = (offer['events'] as List?)
+                              ?.whereType<Map>()
+                              .map((e) => Map<String, dynamic>.from(e))
+                              .toList() ?? <Map<String, dynamic>>[];
+                          final eventTotal = events.fold<int>(0, (sum, e) =>
+                              sum + ((e['reward_points'] as num?)?.round() ?? 0));
+                          final reward = eventTotal > 0
+                              ? eventTotal
+                              : ((offer['reward_points'] as num?)?.round() ?? 0);
+                          final conversion = offer['conversion']?.toString() ?? '';
+                          final description = offer['description']?.toString() ?? '';
+                          final device = offer['device']?.toString() ?? '';
+                          final payoutType = offer['payout_type']?.toString() ?? '';
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xFFE8EDF4)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => openOffer(offer),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      const CircleAvatar(
+                                        backgroundColor: Color(0xFFE9F8EF),
+                                        child: Icon(Icons.rocket_launch_rounded,
+                                            color: Color(0xFF168A4A)),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
+                                        offer['title']?.toString() ?? 'عرض CPAlead',
+                                        style: const TextStyle(fontWeight: FontWeight.w900),
+                                      )),
+                                      if (payoutType.isNotEmpty) Chip(
+                                        label: Text(payoutType,
+                                            style: const TextStyle(fontSize: 10)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ]),
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 9),
+                                      Text(description,
+                                        style: const TextStyle(color: Colors.black54, height: 1.35)),
+                                    ],
+                                    if (conversion.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        const Icon(Icons.task_alt_rounded, size: 17, color: brandBlue),
+                                        const SizedBox(width: 7),
+                                        Expanded(child: Text(conversion,
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                      ]),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    Row(children: [
+                                      Expanded(child: _offerMetric(
+                                        Icons.stars_rounded, '$reward نقطة', 'مكافأتك الصافية')),
+                                      Expanded(child: _offerMetric(
+                                        Icons.devices_rounded, device.isEmpty ? 'متعدد' : device, 'الأجهزة')),
+                                      Expanded(child: _offerMetric(
+                                        Icons.flag_outlined,
+                                        (offer['countries'] as List?)?.length.toString() ?? 'متاح',
+                                        'الدول')),
+                                    ]),
+                                    if (events.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      const Text('مكافآت مراحل العرض',
+                                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                      const SizedBox(height: 6),
+                                      ...events.map((event) => Padding(
+                                        padding: const EdgeInsets.only(bottom: 5),
+                                        child: Row(children: [
+                                          Expanded(child: Text(
+                                            event['name']?.toString() ?? 'إنجاز',
+                                            style: const TextStyle(fontSize: 12))),
+                                          Text(((event['reward_points'] as num?)?.round() ?? 0).toString() + ' نقطة',
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                        ]),
+                                      )),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    SizedBox(
+                                      height: 43,
+                                      child: FilledButton(
+                                        onPressed: () => openOffer(offer),
+                                        child: const Text('ابدأ العرض'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        if (loading) const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: LinearProgressIndicator()),
+                        ),
+                        if (error != null) Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(error!, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('يتم تحديث قائمة العروض تلقائياً كل دقيقتين.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black45, fontSize: 11)),
+                      ],
+                    ),
+    ),
+  );
+
+  Widget _offerMetric(IconData icon, String value, String label) => Column(
+    children: [
+      Icon(icon, size: 18, color: brandBlue),
+      const SizedBox(height: 4),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+    ],
+  );
+}
+
+class CpxResearchSurveysPage extends StatefulWidget {
+  const CpxResearchSurveysPage({super.key});
+  @override
+  State<CpxResearchSurveysPage> createState() => _CpxResearchSurveysPageState();
+}
+
+class _CpxResearchSurveysPageState extends State<CpxResearchSurveysPage> {
+  List<Map<String, dynamic>> surveys = [];
+  bool loading = true;
+  String? error;
+  Timer? refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadSurveys();
+    refreshTimer = Timer.periodic(const Duration(seconds: 120), (_) => loadSurveys());
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadSurveys() async {
+    if (loading && surveys.isNotEmpty) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'cpx-research-surveys',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['status'] != 'success') {
+        final reason = data is Map ? data['error']?.toString() : null;
+        throw Exception(reason ?? 'تعذر تحميل الاستبيانات');
+      }
+      final raw = data['surveys'];
+      final next = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      setState(() {
+        surveys = next;
+        loading = false;
+        error = null;
+      });
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.details is Map && e.details['error'] == 'client_ip_unavailable'
+            ? 'تعذر تحديد اتصالك الحالي. أعد فتح الصفحة بعد لحظات.'
+            : 'تعذر جلب الاستبيانات حالياً. حاول لاحقاً.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = 'تعذر تحميل الاستبيانات. تحقق من اتصال الإنترنت وحاول لاحقاً.';
+      });
+    }
+  }
+
+  Future<void> openSurvey(Map<String, dynamic> survey) async {
+    final raw = survey['href']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' ||
+        !(uri.host == 'cpx-research.com' || uri.host.endsWith('.cpx-research.com'))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط الاستبيان غير صالح.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+    if (mounted) await loadSurveys();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('استبيانات CPX Research'),
+      ),
+      body: loading && surveys.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error != null && surveys.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 90),
+                  const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.blueGrey),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54)),
+                  ),
+                ])
+              : surveys.isEmpty
+                  ? ListView(children: const [
+                      SizedBox(height: 90),
+                      Icon(Icons.assignment_outlined, size: 52, color: brandBlue),
+                      SizedBox(height: 12),
+                      Center(child: Text('لا توجد استبيانات متاحة الآن',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 28),
+                        child: Text('تتغير الاستبيانات حسب بلدك وملفك الشخصي. سنبحث عن استبيانات جديدة تلقائياً.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54)),
+                      ),
+                    ])
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF3FF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(children: [
+                            Icon(Icons.info_outline_rounded, color: brandBlue),
+                            SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'اختر استبياناً مناسباً. قد تتغير الأهلية بعد الإجابة عن أسئلة التأهيل.',
+                              style: TextStyle(fontSize: 12, height: 1.4),
+                            )),
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        ...surveys.map((survey) {
+                          final payout = (survey['payout'] as num?)?.round() ?? 0;
+                          final minutes = (survey['loi'] as num?)?.round() ?? 0;
+                          final quality = (survey['quality_score'] as num?)?.toDouble() ?? 0;
+                          final top = survey['top'] == true;
+                          final webcam = survey['webcam'] == true;
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xFFE8EDF4)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => openSurvey(survey),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      const CircleAvatar(
+                                        backgroundColor: Color(0xFFEAF3FF),
+                                        child: Icon(Icons.poll_rounded, color: brandBlue),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
+                                        'استبيان رقم ${survey['id']}',
+                                        style: const TextStyle(fontWeight: FontWeight.w900),
+                                      )),
+                                      if (top) const Chip(
+                                        label: Text('مميز', style: TextStyle(fontSize: 10)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ]),
+                                    const SizedBox(height: 13),
+                                    Row(children: [
+                                      Expanded(child: _surveyMetric(Icons.stars_rounded,
+                                        '$payout نقطة', 'مكافأتك الصافية')),
+                                      Expanded(child: _surveyMetric(Icons.schedule_rounded,
+                                        '$minutes دقائق', 'المدة')),
+                                      Expanded(child: _surveyMetric(Icons.thumb_up_alt_outlined,
+                                        quality > 0 ? quality.toStringAsFixed(1) : '—', 'الجودة')),
+                                    ]),
+                                    if (webcam) ...[
+                                      const SizedBox(height: 9),
+                                      const Text('قد يتطلب هذا الاستبيان استخدام الكاميرا.',
+                                        style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    SizedBox(
+                                      height: 43,
+                                      child: FilledButton(
+                                        onPressed: () => openSurvey(survey),
+                                        child: const Text('ابدأ الاستبيان'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        if (loading) const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: LinearProgressIndicator()),
+                        ),
+                        if (error != null) Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(error!, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('يتم تحديث قائمة الاستبيانات تلقائياً كل دقيقتين.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black45, fontSize: 11)),
+                      ],
+                    ),
+    ),
+  );
+
+  Widget _surveyMetric(IconData icon, String value, String label) => Column(
+    children: [
+      Icon(icon, size: 18, color: brandBlue),
+      const SizedBox(height: 4),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+    ],
+  );
+}
+
 class OfferwallWebViewPage extends StatefulWidget {
   const OfferwallWebViewPage({super.key, required this.uri});
   final Uri uri;
@@ -1683,19 +3077,6 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
           icon: const Icon(Icons.arrow_back),
           onPressed: _goBack,
         ),
-        actions: [
-          IconButton(
-            tooltip: 'تحديث',
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              setState(() {
-                progress = 0;
-                loadFailed = false;
-              });
-              controller.reload();
-            },
-          ),
-        ],
         bottom: progress < 100
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(3),
@@ -1807,7 +3188,7 @@ class _TopUpPageState extends State<TopUpPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')), 
+    appBar: AppBar(title: const Text('طلب تعبئة الهاتف')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1872,7 +3253,7 @@ class _AdminTopUpsPageState extends State<AdminTopUpsPage> {
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('إدارة طلبات التعبئة'),actions:[IconButton(onPressed:loading?null:refresh,icon:const Icon(Icons.refresh))]),
+    appBar:AppBar(title:const Text('إدارة طلبات التعبئة')),
     body:requests.isEmpty?const Center(child:Text('لا توجد طلبات حالياً.'))
     :ListView(padding:const EdgeInsets.all(16),children:requests.map((raw){
       final r=Map<String,dynamic>.from(raw as Map);
@@ -1898,4 +3279,779 @@ class PrototypeNote extends StatelessWidget {
   Widget build(BuildContext context) => const Text(
     'تنبيه: هذه نسخة تجريبية. نقاط الاختبار تُحفظ محلياً على هذا الهاتف فقط، ولا يمكن استبدالها برصيد هاتف أو نقلها إلى حساب.',
     textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 11));
+}
+
+
+class NotificationsPage extends StatefulWidget {
+  const NotificationsPage({super.key});
+  @override
+  State<NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<NotificationsPage> {
+  List<Map<String, dynamic>> notifications = [];
+  bool loading = false;
+  String? error;
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
+  }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); super.dispose(); }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final client = Supabase.instance.client;
+      final rows = await client.from('app_notifications')
+          .select('id,user_id,title,body,created_at,read_at')
+          .order('created_at', ascending: false)
+          .limit(50);
+      if (!mounted) return;
+      final user = client.auth.currentUser;
+      if (user != null) {
+        final broadcastIds = rows.where((row) => row['user_id'] == null)
+            .map((row) => row['id'].toString()).toList();
+        final receipts = broadcastIds.isEmpty ? <dynamic>[] : await client
+            .from('app_notification_reads').select('notification_id,read_at')
+            .eq('user_id', user.id).inFilter('notification_id', broadcastIds);
+        final receiptById = <String, String>{
+          for (final receipt in receipts)
+            receipt['notification_id'].toString(): receipt['read_at'].toString(),
+        };
+        final now = DateTime.now().toUtc().toIso8601String();
+        final personalUnread = rows.where((row) =>
+            row['user_id'] == user.id && row['read_at'] == null).toList();
+        if (personalUnread.isNotEmpty) {
+          await client.from('app_notifications').update({'read_at': now})
+              .eq('user_id', user.id).isFilter('read_at', null);
+        }
+        final broadcastUnread = rows.where((row) =>
+            row['user_id'] == null && row['read_at'] == null &&
+            !receiptById.containsKey(row['id'].toString())).toList();
+        if (broadcastUnread.isNotEmpty) {
+          await client.from('app_notification_reads').insert(
+            broadcastUnread.map((row) => {
+              'notification_id': row['id'],
+              'user_id': user.id,
+              'read_at': now,
+            }).toList(),
+          );
+        }
+        for (final row in rows) {
+          if (row['user_id'] == user.id && row['read_at'] == null) {
+            row['read_at'] = now;
+          } else if (row['user_id'] == null && row['read_at'] == null) {
+            row['read_at'] = receiptById[row['id'].toString()] ?? now;
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        notifications = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل الإشعارات. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> markAsRead(Map<String, dynamic> item) async {
+    if (item['read_at'] != null) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      if (item['user_id'] == null) {
+        await Supabase.instance.client.from('app_notification_reads').insert({
+          'notification_id': item['id'],
+          'user_id': user.id,
+          'read_at': now,
+        });
+      } else if (item['user_id'] == user.id) {
+        await Supabase.instance.client.from('app_notifications')
+            .update({'read_at': now})
+            .eq('id', item['id'])
+            .eq('user_id', user.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        final index = notifications.indexWhere((n) => n['id'] == item['id']);
+        if (index >= 0) notifications[index]['read_at'] = now;
+      });
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديث حالة الإشعار.')),
+      );
+    }
+  }
+
+  Future<void> openNotification(Map<String, dynamic> item) async {
+    await markAsRead(item);
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl, child: AlertDialog(
+        title: Text(item['title']?.toString() ?? 'إشعار من Reward'),
+        content: SingleChildScrollView(child: Text(item['body']?.toString() ?? '')),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+      )));
+  }
+
+  String _dateLabel(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (date == null) return '';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} • ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('الإشعارات')),
+      body: RefreshIndicator(
+        onRefresh: refresh,
+        child: loading && notifications.isEmpty
+            ? const Center(child: CircularProgressIndicator())
+            : error != null && notifications.isEmpty
+                ? ListView(children: [
+                    const SizedBox(height: 100),
+                    Center(child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(error!, textAlign: TextAlign.center),
+                    )),
+                  ])
+                : notifications.isEmpty
+                    ? ListView(children: const [
+                        SizedBox(height: 100),
+                        Icon(Icons.notifications_off_outlined, size: 48, color: Colors.black38),
+                        SizedBox(height: 12),
+                        Center(child: Text('لا توجد إشعارات حالياً')),
+                      ])
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: notifications.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final item = notifications[index];
+                          final unread = item['read_at'] == null;
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            child: ListTile(
+                              onTap: () => openNotification(item),
+                              leading: CircleAvatar(
+                                backgroundColor: unread ? const Color(0xFFE7F2FF) : const Color(0xFFF0F1F4),
+                                child: Icon(
+                                  unread ? Icons.notifications_active_outlined : Icons.notifications_none_rounded,
+                                  color: unread ? brandBlue : Colors.black45,
+                                ),
+                              ),
+                              title: Text(
+                                item['title']?.toString() ?? 'إشعار من Reward',
+                                style: TextStyle(fontWeight: unread ? FontWeight.w800 : FontWeight.w600),
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(item['body']?.toString() ?? ''),
+                                    const SizedBox(height: 6),
+                                    Text(_dateLabel(item['created_at']), style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                                  ],
+                                ),
+                              ),
+                              trailing: unread ? const Icon(Icons.circle, size: 9, color: brandBlue) : null,
+                            ),
+                          );
+                        },
+                      ),
+      ),
+    ),
+  );
+}
+
+class SupportCenterPage extends StatefulWidget {
+  const SupportCenterPage({super.key});
+  @override
+  State<SupportCenterPage> createState() => _SupportCenterPageState();
+}
+
+class _SupportCenterPageState extends State<SupportCenterPage> {
+  List<Map<String, dynamic>> tickets = [];
+  Map<String, List<Map<String, dynamic>>> supportMessagesByTicket = {};
+  bool loading = false;
+  bool sending = false;
+  bool adminOnline = false;
+  String? error;
+  Timer? _refreshTimer;
+  Timer? _presenceTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    checkAdminPresence();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 25), (_) => refresh());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => checkAdminPresence());
+  }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); _presenceTimer?.cancel(); super.dispose(); }
+
+  Future<void> checkAdminPresence() async {
+    try {
+      final value = await Supabase.instance.client.rpc('is_support_admin_online');
+      if (mounted) setState(() => adminOnline = value == true);
+    } catch (_) { if (mounted) setState(() => adminOnline = false); }
+  }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final client = Supabase.instance.client;
+      final rows = await client.from('support_tickets')
+        .select('id,subject,message,status,admin_reply,created_at,updated_at')
+        .order('created_at', ascending: false).limit(50);
+      final ticketRows = rows.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+      final ticketIds = ticketRows.map((r) => r['id'].toString()).toList();
+      final messageRows = ticketIds.isEmpty ? <dynamic>[] : await client
+        .from('support_messages')
+        .select('id,ticket_id,sender_role,body,created_at')
+        .inFilter('ticket_id', ticketIds)
+        .order('created_at', ascending: true);
+      final grouped = <String, List<Map<String, dynamic>>>{};
+      for (final raw in messageRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final key = row['ticket_id'].toString();
+        grouped.putIfAbsent(key, () => []).add(row);
+      }
+      if (!mounted) return;
+      setState(() {
+        tickets = ticketRows;
+        supportMessagesByTicket = grouped;
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل طلبات الدعم. حاول مرة أخرى.');
+    } finally { if (mounted) setState(() => loading = false); }
+  }
+
+  Future<void> createTicket() async {
+    final subject = TextEditingController();
+    final message = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final values = await showDialog<Map<String, String>>(context: context,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('إرسال طلب دعم'),
+        content: SizedBox(width: 420, child: Form(key: formKey,
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(controller: subject, maxLength: 100,
+              decoration: const InputDecoration(labelText: 'عنوان الطلب'),
+              validator: (v) => v == null || v.trim().length < 3 ? 'اكتب عنواناً واضحاً' : null),
+            const SizedBox(height: 8),
+            TextFormField(controller: message, minLines: 4, maxLines: 7, maxLength: 2000,
+              decoration: const InputDecoration(labelText: 'تفاصيل الطلب', alignLabelWithHint: true),
+              validator: (v) => v == null || v.trim().length < 10 ? 'اكتب تفاصيل لا تقل عن 10 أحرف' : null),
+            const SizedBox(height: 4),
+            const Text('لا ترسل كلمة المرور أو بياناتك السرية في رسالة الدعم.',
+              style: TextStyle(fontSize: 11, color: Colors.black54)),
+          ])))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (formKey.currentState?.validate() != true) return;
+            Navigator.pop(ctx, {'subject': subject.text.trim(), 'message': message.text.trim()});
+          }, child: const Text('متابعة')),
+        ],
+      )),
+    );
+    subject.dispose();
+    message.dispose();
+    if (values == null || sending) return;
+    setState(() => sending = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('authentication_required');
+      await Supabase.instance.client.from('support_tickets').insert({
+        'user_id': user.id, 'subject': values['subject'], 'message': values['message'],
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال طلبك إلى فريق الدعم.')));
+      await refresh();
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الطلب: ' + e.message)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إرسال الطلب. تحقق من اتصالك وحاول مجدداً.')));
+    } finally { if (mounted) setState(() => sending = false); }
+  }
+
+  String statusLabel(String s) {
+    switch (s) {
+      case 'open': return 'جديد';
+      case 'in_progress': return 'قيد المعالجة';
+      case 'answered': return 'تم الرد';
+      case 'closed': return 'مغلق';
+      default: return 'قيد المتابعة';
+    }
+  }
+
+  Color statusColor(String s) {
+    switch (s) {
+      case 'answered': return Colors.green;
+      case 'closed': return Colors.blueGrey;
+      case 'in_progress': return Colors.orange;
+      default: return brandBlue;
+    }
+  }
+
+  String dateLabel(dynamic value) {
+    final d = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (d == null) return '';
+    return d.day.toString().padLeft(2, '0') + '/' + d.month.toString().padLeft(2, '0') + '/' + d.year.toString();
+  }
+
+  Future<void> replyToTicket(Map<String, dynamic> t) async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final reply = await showDialog<String>(context: context,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('الرد على فريق الدعم'),
+        content: Form(key: formKey, child: TextFormField(
+          controller: controller, minLines: 3, maxLines: 6, maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'اكتب ردك', alignLabelWithHint: true),
+          validator: (v) => v == null || v.trim().length < 2 ? 'اكتب تفاصيل إضافية' : null,
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (formKey.currentState?.validate() != true) return;
+            Navigator.pop(ctx, controller.text.trim());
+          }, child: const Text('إرسال الرد')),
+        ],
+      )));
+    controller.dispose();
+    if (reply == null) return;
+    try {
+      await Supabase.instance.client.rpc('user_reply_support_ticket', params: {
+        'p_ticket_id': t['id'], 'p_reply': reply,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال ردك إلى فريق الدعم.')));
+      await refresh();
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الرد: ${e.message}')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إرسال الرد. حاول مرة أخرى.')));
+    }
+  }
+
+  Widget chatBubble(String label, String message, dynamic timestamp, {required bool fromAdmin}) {
+    final date = DateTime.tryParse(timestamp?.toString() ?? '')?.toLocal();
+    final time = date == null ? '' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')} • ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    final color = fromAdmin ? const Color(0xFFEAF2FF) : const Color(0xFFF1F4F8);
+    return Align(alignment: fromAdmin ? Alignment.centerLeft : Alignment.centerRight,
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 330),
+        child: Container(margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: fromAdmin ? const Color(0xFFD8E6FA) : const Color(0xFFE4E9F0))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12,
+              color: fromAdmin ? brandBlue : const Color(0xFF526174))),
+            const SizedBox(height: 6), Text(message, style: const TextStyle(height: 1.4)),
+            if (time.isNotEmpty) ...[const SizedBox(height: 7), Align(alignment: AlignmentDirectional.bottomEnd,
+              child: Text(time, style: const TextStyle(fontSize: 10, color: Colors.black45)))],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void showTicket(Map<String, dynamic> t) {
+    final isClosed = t['status']?.toString() == 'closed';
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: SafeArea(
+        child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: SingleChildScrollView(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              Text(t['subject']?.toString() ?? 'طلب دعم',
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text('الحالة: ' + statusLabel(t['status']?.toString() ?? ''),
+                style: TextStyle(color: statusColor(t['status']?.toString() ?? ''))),
+              const SizedBox(height: 14),
+              const Text('المحادثة', style: TextStyle(fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+              ...(() {
+                final messages = supportMessagesByTicket[t['id']?.toString() ?? ''] ?? [];
+                if (messages.isNotEmpty) {
+                  return messages.map((message) {
+                    final fromAdmin = message['sender_role']?.toString() == 'admin';
+                    return chatBubble(
+                      fromAdmin ? 'فريق الدعم' : 'أنت',
+                      message['body']?.toString() ?? '',
+                      message['created_at'],
+                      fromAdmin: fromAdmin,
+                    );
+                  }).toList();
+                }
+                final raw = t['message']?.toString() ?? '';
+                final parts = raw.split('[متابعة من المستخدم] ');
+                final widgets = <Widget>[chatBubble('أنت', parts.first.trim(), t['created_at'], fromAdmin: false)];
+                for (final part in parts.skip(1)) {
+                  if (part.trim().isNotEmpty) widgets.add(chatBubble('متابعة منك', part.trim(), t['updated_at'], fromAdmin: false));
+                }
+                final adminReply = t['admin_reply']?.toString() ?? '';
+                if (adminReply.trim().isNotEmpty) widgets.add(chatBubble('فريق الدعم', adminReply, t['updated_at'], fromAdmin: true));
+                return widgets;
+              })(),
+              if ((t['admin_reply']?.toString() ?? '').trim().isEmpty) ...[
+                const SizedBox(height: 8),
+                const Text('لم يصل رد من فريق الدعم بعد.', style: TextStyle(color: Colors.black54)),
+              ],
+              const SizedBox(height: 12),
+              Text('تاريخ الإرسال: ' + dateLabel(t['created_at']),
+                style: const TextStyle(fontSize: 11, color: Colors.black45)),
+              const SizedBox(height: 16),
+              if (!isClosed)
+                FilledButton.icon(
+                  onPressed: () => replyToTicket(t),
+                  icon: const Icon(Icons.reply_rounded),
+                  label: const Text('الرد على فريق الدعم'),
+                )
+              else
+                const Text('تم إغلاق هذه الحالة، ولا يمكن إرسال رد جديد.',
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+            ],
+          )),
+        ),
+      )),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: Row(children: [
+        const Expanded(child: Text('الدعم والشكاوى')),
+        Container(width: 9, height: 9, decoration: BoxDecoration(
+          color: adminOnline ? Colors.green : Colors.grey, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(adminOnline ? 'متصل' : 'غير متصل', style: const TextStyle(fontSize: 12)),
+      ])),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: sending ? null : createTicket,
+        icon: const Icon(Icons.add_comment_outlined), label: const Text('طلب دعم جديد')),
+      body: RefreshIndicator(onRefresh: refresh, child:
+        loading && tickets.isEmpty ? const Center(child: CircularProgressIndicator()) :
+        error != null && tickets.isEmpty ? ListView(children: [
+          const SizedBox(height: 100), Center(child: Text(error!, textAlign: TextAlign.center)),
+        ]) :
+        tickets.isEmpty ? ListView(children: const [
+          SizedBox(height: 100), Icon(Icons.support_agent_rounded, size: 52, color: brandBlue),
+          SizedBox(height: 12), Center(child: Text('لا توجد طلبات دعم حتى الآن')),
+          SizedBox(height: 6), Center(child: Text('اضغط على «طلب دعم جديد» لمراسلة الفريق.',
+            style: TextStyle(color: Colors.black54))),
+        ]) :
+        ListView.separated(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+          itemCount: tickets.length, separatorBuilder: (_, __) => const SizedBox(height: 9),
+          itemBuilder: (context, index) {
+            final t = tickets[index];
+            final s = t['status']?.toString() ?? 'open';
+            final replied = (t['admin_reply']?.toString() ?? '').trim().isNotEmpty;
+            return Card(color: Colors.white, elevation: 0, child: ListTile(
+              onTap: () => showTicket(t),
+              leading: CircleAvatar(backgroundColor: statusColor(s).withOpacity(0.10),
+                child: Icon(Icons.support_agent_rounded, color: statusColor(s))),
+              title: Text(t['subject']?.toString() ?? 'طلب دعم',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Padding(padding: const EdgeInsets.only(top: 5),
+                child: Text(statusLabel(s) + ' • ' + dateLabel(t['created_at']) + (replied ? ' • يوجد رد' : ''))),
+              trailing: const Icon(Icons.chevron_left_rounded),
+            ));
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+class RewardStorePage extends StatefulWidget {
+  const RewardStorePage({super.key});
+  @override
+  State<RewardStorePage> createState() => _RewardStorePageState();
+}
+
+class _RewardStorePageState extends State<RewardStorePage> {
+  List<Map<String, dynamic>> rewards = [];
+  List<Map<String, dynamic>> redemptions = [];
+  bool loading = false;
+  String? error;
+  String selectedCategory = 'all';
+  bool storeEnabled = true;
+  Set<String> enabledCategories = {'mobile_topup','game_topup','gift_card','voucher','subscription','other'};
+  Timer? _refreshTimer;
+
+  List<Map<String, dynamic>> get visibleRewards => rewards.where((r) {
+    final category = r['category']?.toString() ?? 'other';
+    return enabledCategories.contains(category) &&
+        (selectedCategory == 'all' || category == selectedCategory);
+  }).toList();
+
+  String categoryLabel(String key) {
+    switch (key) {
+      case 'mobile_topup': return 'تعبئة الهاتف';
+      case 'game_topup': return 'تعبئة الألعاب';
+      case 'gift_card': return 'بطاقات الهدايا';
+      case 'voucher': return 'قسائم الخصم';
+      case 'subscription': return 'اشتراكات رقمية';
+      default: return 'أخرى';
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 45), (_) => refresh());
+  }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); super.dispose(); }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final client = Supabase.instance.client;
+      final results = await Future.wait([
+        client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity,image_url,category,delivery_mode,product_kind').eq('is_active', true).order('points_cost'),
+        client.from('reward_redemptions').select('id,reward_id,points_spent,status,admin_note,delivery_details,delivered_at,created_at,reward_catalog(title_ar)').order('created_at', ascending: false).limit(30),
+        client.from('reward_store_settings').select('store_enabled').eq('id', 1).maybeSingle(),
+        client.from('reward_store_categories').select('category_key,is_enabled'),
+      ]);
+      if (!mounted) return;
+      final settings = results[2] as Map<String, dynamic>?;
+      final categoryRows = (results[3] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+      final enabled = categoryRows.where((r) => r['is_enabled'] == true)
+          .map((r) => r['category_key'].toString()).toSet();
+      setState(() {
+        rewards = (results[0] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+        redemptions = (results[1] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+        storeEnabled = settings?['store_enabled'] != false;
+        enabledCategories = enabled.isEmpty ? <String>{} : enabled;
+        if (selectedCategory != 'all' && !enabledCategories.contains(selectedCategory)) {
+          selectedCategory = 'all';
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذر تحميل المتجر. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally { if (mounted) setState(() => loading = false); }
+  }
+
+  String statusLabel(String s) {
+    switch (s) {
+      case 'pending': return 'قيد المراجعة — النقاط محجوزة';
+      case 'approved': return 'تمت الموافقة';
+      case 'rejected': return 'مرفوض — أُعيدت النقاط';
+      case 'fulfilled': return 'تم تسليم المكافأة';
+      default: return 'قيد المعالجة';
+    }
+  }
+
+  Color statusColor(String s) {
+    switch (s) {
+      case 'fulfilled': return Colors.green;
+      case 'rejected': return Colors.red;
+      case 'approved': return Colors.teal;
+      default: return Colors.orange;
+    }
+  }
+
+  Future<void> redeem(Map<String, dynamic> reward) async {
+    if (!storeEnabled || !enabledCategories.contains(reward['category']?.toString() ?? 'other')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('المتجر أو هذه الفئة غير متاحة حالياً.')));
+      return;
+    }
+    final cost = (reward['points_cost'] as num).toInt();
+    final confirmed = await showDialog<bool>(context: context,
+      builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('تأكيد الاستبدال'),
+        content: Text('هل تريد طلب استبدال ' + cost.toString() + ' نقطة بمكافأة «' + reward['title_ar'].toString() + '»؟ ستُحجز النقاط مؤقتاً، ولا يُعتمد الخصم النهائي إلا بعد موافقة الإدارة، وتُعاد النقاط المتاحة إذا رُفض الطلب.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد الاستبدال')),
+        ],
+      )),
+    );
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.rpc('redeem_reward', params: {'p_reward_id': reward['id']});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال طلب الاستبدال وحجز النقاط.')));
+      await refresh();
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      final m = e.message.toLowerCase();
+      final label = m.contains('service_restricted') ? 'تم تقييد خدمة المتجر في حسابك.' :
+        m.contains('insufficient_points') ? 'نقاطك غير كافية لهذه المكافأة.' :
+        m.contains('reward_redemptions_one_open_per_product') ? 'لديك طلب سابق لهذه المكافأة لم يكتمل تسليمه بعد.' :
+        (m.contains('out_of_stock') || m.contains('unavailable') || m.contains('store_closed')) ? 'هذه المكافأة أو المتجر غير متاح حالياً.' :
+        'تعذر إرسال طلب الاستبدال. حاول مرة أخرى.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر الاتصال بالخادم. حاول مجدداً.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('متجر النقاط')),
+      body: RefreshIndicator(onRefresh: refresh, child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
+        children: [
+          Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF101B2D), Color(0xFFC6A45A)],
+              begin: Alignment.topRight, end: Alignment.bottomLeft),
+            borderRadius: BorderRadius.circular(20)),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.card_giftcard_rounded, color: Colors.white, size: 30),
+              SizedBox(height: 10),
+              Text('نقاطك تمنحك مكافآت أكثر', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+              SizedBox(height: 5),
+              Text('اختر مكافأتك، أرسل طلب الاستبدال، وتابع حالة التسليم.', style: TextStyle(color: Colors.white70)),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          const Text('المكافآت المتاحة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (storeEnabled && rewards.isNotEmpty && enabledCategories.isNotEmpty)
+            SizedBox(height: 42, child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                ChoiceChip(
+                  label: const Text('الكل'),
+                  selected: selectedCategory == 'all',
+                  onSelected: (_) => setState(() => selectedCategory = 'all'),
+                ),
+                ...enabledCategories.map((category) =>
+                  Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(
+                    label: Text(categoryLabel(category)),
+                    selected: selectedCategory == category,
+                    onSelected: (_) => setState(() => selectedCategory = category),
+                  )),
+                ),
+              ],
+            )),
+          const SizedBox(height: 8),
+          if (!storeEnabled)
+            Card(color: const Color(0xFFFFF6E8), elevation: 0, child: Padding(
+              padding: const EdgeInsets.all(18), child: Row(children: [
+                const Icon(Icons.pause_circle_outline_rounded, color: Color(0xFF9A6B18), size: 28),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('المتجر متوقف مؤقتاً. يمكنك متابعة طلبات الاستبدال السابقة من الأسفل.',
+                  style: TextStyle(fontWeight: FontWeight.w700))),
+              ]),
+            ))
+          else if (loading && rewards.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+          else if (error != null && rewards.isEmpty) Text(error!, textAlign: TextAlign.center)
+          else if (rewards.isEmpty || visibleRewards.isEmpty) Card(color: Colors.white, elevation: 0, child: Padding(
+            padding: const EdgeInsets.all(22), child: Column(children: [
+              const Icon(Icons.card_giftcard_outlined, size: 42, color: brandBlue),
+              const SizedBox(height: 10),
+              Text(selectedCategory == 'all' ? 'لا توجد مكافآت منشورة حالياً' : 'لا توجد مكافآت في هذه الفئة حالياً.',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              const Text('ستظهر المكافآت هنا عندما يضيفها فريق Reward.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+            ]),
+          ))
+          else ...visibleRewards.map((r) {
+            final stock = r['stock_quantity'] as int?;
+            return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(padding: const EdgeInsets.all(15), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if ((r['image_url']?.toString() ?? '').isNotEmpty)
+                    ClipRRect(borderRadius: BorderRadius.circular(13), child: Image.network(
+                      r['image_url'].toString(), height: 132, width: double.infinity, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(height: 72, color: const Color(0xFFF2F5F9),
+                        alignment: Alignment.center, child: const Icon(Icons.card_giftcard_rounded, color: brandBlue)),
+                    )),
+                  Text(categoryLabel(r['category']?.toString() ?? 'other'),
+                    style: const TextStyle(color: brandBlue, fontSize: 11, fontWeight: FontWeight.w800)),
+                  Text(r['title_ar']?.toString() ?? 'مكافأة', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  if ((r['description_ar']?.toString() ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 5), Text(r['description_ar'].toString(), style: const TextStyle(color: Colors.black54)),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    const Icon(Icons.stars_rounded, color: Color(0xFFE5A000), size: 19),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(r['points_cost'].toString() + ' نقطة', style: const TextStyle(fontWeight: FontWeight.w900))),
+                    if (stock != null) Text('المتبقي: ' + stock.toString(), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  ]),
+                  const SizedBox(height: 10),
+                  FilledButton(onPressed: stock == 0 ? null : () => redeem(r), child: const Text('استبدال النقاط')),
+                ],
+              )),
+            );
+          }),
+          const SizedBox(height: 20),
+          const Text('طلبات الاستبدال', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (redemptions.isEmpty) const Text('لا توجد طلبات استبدال حتى الآن.', style: TextStyle(color: Colors.black54))
+          else ...redemptions.map((r) {
+            final s = r['status']?.toString() ?? 'pending';
+            final joined = r['reward_catalog'];
+            final title = joined is Map ? joined['title_ar']?.toString() : null;
+            final note = r['admin_note']?.toString() ?? '';
+            final delivery = r['delivery_details']?.toString() ?? '';
+            final deliveredAt = DateTime.tryParse(r['delivered_at']?.toString() ?? '')?.toLocal();
+            final deliveredLabel = deliveredAt == null ? '' :
+              deliveredAt.day.toString().padLeft(2, '0') + '/' +
+              deliveredAt.month.toString().padLeft(2, '0') + '/' +
+              deliveredAt.year.toString();
+            return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: Icon(Icons.redeem_rounded, color: statusColor(s)),
+                title: Text(title ?? 'طلب استبدال', style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(r['points_spent'].toString() + ' نقطة • ' + statusLabel(s) + (note.isNotEmpty ? '\n' + note : '')),
+                  if (s == 'fulfilled' && delivery.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFFAF3),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFD3EBDD)),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('بيانات التسليم', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF176B3A))),
+                        const SizedBox(height: 5),
+                        SelectableText(delivery, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (deliveredLabel.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text('تاريخ التسليم: ' + deliveredLabel, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                        ],
+                      ]),
+                    ),
+                  ],
+                ]),
+                trailing: const Icon(Icons.chevron_left_rounded),
+              ),
+            );
+          }),
+        ],
+      )),
+    ),
+  );
 }
