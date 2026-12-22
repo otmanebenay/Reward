@@ -3701,7 +3701,8 @@ class _RewardStorePageState extends State<RewardStorePage> {
             padding: const EdgeInsets.all(22), child: Column(children: const [
               Icon(Icons.card_giftcard_outlined, size: 42, color: brandBlue),
               SizedBox(height: 10),
-              Text('لا توجد مكافآت منشورة حالياً', style: TextStyle(fontWeight: FontWeight.w800)),
+              Text(selectedCategory == 'all' ? 'لا توجد مكافآت منشورة حالياً' : 'لا توجد مكافآت في هذه الفئة حالياً.',
+                style: TextStyle(fontWeight: FontWeight.w800)),
               SizedBox(height: 5),
               Text('ستظهر المكافآت هنا عندما يضيفها فريق Reward.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
             ]),
