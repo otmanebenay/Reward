@@ -474,8 +474,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _inviteFriends() async {
+    if (_isRestricted('referrals')) { notice(_restrictionReason('referrals')); return; }
     if (profileLoading) return;
-    var code = profileData['referral_code']?.toString().trim() ?? '';
+    var code = profileData['referral_code'?.toString().trim() ?? '';
     if (code.isEmpty) {
       await _loadProfile();
       code = profileData['referral_code']?.toString().trim() ?? '';
@@ -821,6 +822,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openOfferwall() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
     if (Supabase.instance.client.auth.currentUser == null) {
       notice('سجّل الدخول أولاً لعرض المهام المتاحة.');
       return;
@@ -849,6 +851,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openTplayad() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
       notice('يرجى تسجيل الدخول أولاً لفتح عروض TPlayAd.');
@@ -870,6 +873,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openCpxResearch() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
     if (Supabase.instance.client.auth.currentUser == null) {
       notice('يرجى تسجيل الدخول أولاً لعرض استبيانات CPX Research.');
       return;
@@ -881,6 +885,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openCpaLead() async {
+    if (_isRestricted('offers')) { notice(_restrictionReason('offers')); return; }
     if (Supabase.instance.client.auth.currentUser == null) {
       notice('سجّل الدخول أولاً لعرض عروض CPAlead.');
       return;
@@ -892,6 +897,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openTopUp() async {
+    if (_isRestricted('topups')) { notice(_restrictionReason('topups')); return; }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
   }
@@ -904,10 +910,12 @@ class _HomePageState extends State<HomePage> {
       .showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _openSupportCenter() async {
+    if (_isRestricted('support')) { notice(_restrictionReason('support')); return; }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportCenterPage()));
   }
 
   Future<void> _openRewardStore() async {
+    if (_isRestricted('store')) { notice(_restrictionReason('store')); return; }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RewardStorePage()));
     await _loadWallet();
   }
@@ -945,7 +953,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _refreshCurrentTab() async {
     switch (tab) {
       case 0:
-        await Future.wait([_loadWallet(), _loadProfile(), _loadReferralStats(), _loadTasks()]);
+        await Future.wait([_loadWallet(), _loadProfile(), _loadRestrictions(), _loadReferralStats(), _loadTasks()]);
         break;
       case 1:
         await Future.wait([_loadTasks(), _loadOfferProviderVisibility()]);
@@ -962,6 +970,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
+    if (user != null && _isRestricted('app')) return restrictedAppScreen();
     if (isPasswordRecovery) {
       return Directionality(
         textDirection: TextDirection.rtl,
