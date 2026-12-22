@@ -546,6 +546,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() {
         availableTasks = [];
         latestTaskCompletions.clear();
+        taskProgressById.clear();
       });
       return;
     }
