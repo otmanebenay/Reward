@@ -1706,11 +1706,11 @@ class _HomePageState extends State<HomePage> {
                   ? 'الحساب موثّق' : 'توثيق الهوية (اختياري)',
                 style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(
-                identityVerificationStatus == 'approved' ? 'تمت مراجعة هويتك واعتمادها.' :
+                identityVerificationStatus == 'approved' ? 'تمت مراجعة هويتك واعتمادها. سيتم حذف الصور بعد 90 يوماً من قرار المراجعة.' :
                 identityVerificationStatus == 'pending' ? 'طلبك قيد المراجعة اليدوية.' :
                 identityVerificationStatus == 'rejected'
-                    ? 'تم رفض الطلب: ${identityReviewReason ?? 'راجع الإدارة لمزيد من التفاصيل.'}'
-                    : 'أرسل صورة الوجه الأمامي والخلفي لبطاقة الهوية للمراجعة.',
+                    ? 'تم رفض الطلب: ${identityReviewReason ?? 'راجع الإدارة لمزيد من التفاصيل.'} سيتم حذف الصور بعد 90 يوماً من قرار المراجعة.'
+                    : 'أرسل صورة الوجه الأمامي والخلفي لبطاقة الهوية للمراجعة. الصور خاصة وتُحذف تلقائياً بعد 90 يوماً من قرار المراجعة.',
               ),
               trailing: identityVerificationStatus == 'pending' || identityVerificationStatus == 'approved'
                   ? const Icon(Icons.lock_clock_rounded, color: Colors.black45)
@@ -3900,7 +3900,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
     } on PostgrestException catch (e) {
       if (!mounted) return;
       final m = e.message.toLowerCase();
-      final label = m.contains('service_restricted') ? 'تم تقييد خدمة المتجر في حسابك. ' + _restrictionReason('store') :
+      final label = m.contains('service_restricted') ? 'تم تقييد خدمة المتجر في حسابك.' :
         m.contains('insufficient_points') ? 'نقاطك غير كافية لهذه المكافأة.' :
         m.contains('reward_redemptions_one_open_per_product') ? 'لديك طلب سابق لهذه المكافأة لم يكتمل تسليمه بعد.' :
         (m.contains('out_of_stock') || m.contains('unavailable') || m.contains('store_closed')) ? 'هذه المكافأة أو المتجر غير متاح حالياً.' :
