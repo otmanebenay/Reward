@@ -3245,6 +3245,7 @@ class SupportCenterPage extends StatefulWidget {
 
 class _SupportCenterPageState extends State<SupportCenterPage> {
   List<Map<String, dynamic>> tickets = [];
+  Map<String, List<Map<String, dynamic>>> supportMessagesByTicket = {};
   bool loading = false;
   bool sending = false;
   bool adminOnline = false;
@@ -3275,11 +3276,28 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
     if (loading) return;
     setState(() { loading = true; error = null; });
     try {
-      final rows = await Supabase.instance.client.from('support_tickets')
+      final client = Supabase.instance.client;
+      final rows = await client.from('support_tickets')
         .select('id,subject,message,status,admin_reply,created_at,updated_at')
         .order('created_at', ascending: false).limit(50);
+      final ticketRows = rows.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+      final ticketIds = ticketRows.map((r) => r['id'].toString()).toList();
+      final messageRows = ticketIds.isEmpty ? <dynamic>[] : await client
+        .from('support_messages')
+        .select('id,ticket_id,sender_role,body,created_at')
+        .inFilter('ticket_id', ticketIds)
+        .order('created_at', ascending: true);
+      final grouped = <String, List<Map<String, dynamic>>>{};
+      for (final raw in messageRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final key = row['ticket_id'].toString();
+        grouped.putIfAbsent(key, () => []).add(row);
+      }
       if (!mounted) return;
-      setState(() => tickets = rows.map((r) => Map<String, dynamic>.from(r as Map)).toList());
+      setState(() {
+        tickets = ticketRows;
+        supportMessagesByTicket = grouped;
+      });
     } catch (_) {
       if (mounted) setState(() => error = 'تعذر تحميل طلبات الدعم. حاول مرة أخرى.');
     } finally { if (mounted) setState(() => loading = false); }
@@ -3385,7 +3403,6 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
         'p_ticket_id': t['id'], 'p_reply': reply,
       });
       if (!mounted) return;
-      Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال ردك إلى فريق الدعم.')));
       await refresh();
     } on PostgrestException catch (e) {
@@ -3432,6 +3449,18 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
               const Text('المحادثة', style: TextStyle(fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
               ...(() {
+                final messages = supportMessagesByTicket[t['id']?.toString() ?? ''] ?? [];
+                if (messages.isNotEmpty) {
+                  return messages.map((message) {
+                    final fromAdmin = message['sender_role']?.toString() == 'admin';
+                    return chatBubble(
+                      fromAdmin ? 'فريق الدعم' : 'أنت',
+                      message['body']?.toString() ?? '',
+                      message['created_at'],
+                      fromAdmin: fromAdmin,
+                    );
+                  }).toList();
+                }
                 final raw = t['message']?.toString() ?? '';
                 final parts = raw.split('[متابعة من المستخدم] ');
                 final widgets = <Widget>[chatBubble('أنت', parts.first.trim(), t['created_at'], fromAdmin: false)];
