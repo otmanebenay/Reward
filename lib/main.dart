@@ -710,7 +710,9 @@ class _HomePageState extends State<HomePage> {
     } on PostgrestException catch (e) {
       if (mounted) {
         final message = e.message.toLowerCase();
-        if (message.contains('task_limit_reached') || e.code == '23505') {
+        if (message.contains('service_restricted')) {
+          notice('تم تقييد خدمة المهام في حسابك. ' + _restrictionReason('tasks'));
+        } else if (message.contains('task_limit_reached') || e.code == '23505') {
           notice('لقد حصلت على مكافأة هذه المهمة بالفعل ضمن الفترة المسموحة.');
         } else if (message.contains('task_not_available') || e.code == 'P0002') {
           notice('هذه المهمة لم تعد متاحة.');
@@ -3831,7 +3833,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
       final client = Supabase.instance.client;
       final results = await Future.wait([
         client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity,image_url,category,delivery_mode,product_kind').eq('is_active', true).order('points_cost'),
-        client.from('reward_redemptions').select('id,reward_id,points_spent,status,admin_note,created_at,reward_catalog(title_ar)').order('created_at', ascending: false).limit(30),
+        client.from('reward_redemptions').select('id,reward_id,points_spent,status,admin_note,delivery_details,delivered_at,created_at,reward_catalog(title_ar)').order('created_at', ascending: false).limit(30),
         client.from('reward_store_settings').select('store_enabled').eq('id', 1).maybeSingle(),
         client.from('reward_store_categories').select('category_key,is_enabled'),
       ]);
@@ -3898,7 +3900,8 @@ class _RewardStorePageState extends State<RewardStorePage> {
     } on PostgrestException catch (e) {
       if (!mounted) return;
       final m = e.message.toLowerCase();
-      final label = m.contains('insufficient_points') ? 'نقاطك غير كافية لهذه المكافأة.' :
+      final label = m.contains('service_restricted') ? 'تم تقييد خدمة المتجر في حسابك. ' + _restrictionReason('store') :
+        m.contains('insufficient_points') ? 'نقاطك غير كافية لهذه المكافأة.' :
         m.contains('reward_redemptions_one_open_per_product') ? 'لديك طلب سابق لهذه المكافأة لم يكتمل تسليمه بعد.' :
         (m.contains('out_of_stock') || m.contains('unavailable') || m.contains('store_closed')) ? 'هذه المكافأة أو المتجر غير متاح حالياً.' :
         'تعذر إرسال طلب الاستبدال. حاول مرة أخرى.';
@@ -4009,11 +4012,40 @@ class _RewardStorePageState extends State<RewardStorePage> {
             final joined = r['reward_catalog'];
             final title = joined is Map ? joined['title_ar']?.toString() : null;
             final note = r['admin_note']?.toString() ?? '';
+            final delivery = r['delivery_details']?.toString() ?? '';
+            final deliveredAt = DateTime.tryParse(r['delivered_at']?.toString() ?? '')?.toLocal();
+            final deliveredLabel = deliveredAt == null ? '' :
+              deliveredAt.day.toString().padLeft(2, '0') + '/' +
+              deliveredAt.month.toString().padLeft(2, '0') + '/' +
+              deliveredAt.year.toString();
             return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 leading: Icon(Icons.redeem_rounded, color: statusColor(s)),
                 title: Text(title ?? 'طلب استبدال', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text(r['points_spent'].toString() + ' نقطة • ' + statusLabel(s) + (note.isNotEmpty ? '\n' + note : '')),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(r['points_spent'].toString() + ' نقطة • ' + statusLabel(s) + (note.isNotEmpty ? '\n' + note : '')),
+                  if (s == 'fulfilled' && delivery.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFFAF3),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFD3EBDD)),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('بيانات التسليم', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF176B3A))),
+                        const SizedBox(height: 5),
+                        SelectableText(delivery, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (deliveredLabel.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text('تاريخ التسليم: ' + deliveredLabel, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                        ],
+                      ]),
+                    ),
+                  ],
+                ]),
                 trailing: const Icon(Icons.chevron_left_rounded),
               ),
             );

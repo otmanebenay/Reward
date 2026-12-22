@@ -77,3 +77,30 @@ begin
   );
 end
 $schedule$;
+
+grant select, update on public.id_verification_requests to service_role;
+
+create or replace function private.invoke_identity_document_retention_cleanup()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_request_id bigint;
+begin
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'reward_project_url')
+           || '/functions/v1/identity-document-retention',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'reward_publishable_key'),
+      'x-cleanup-token', (select decrypted_secret from vault.decrypted_secrets where name = 'identity_cleanup_token')
+    ),
+    body := jsonb_build_object('triggered_at', pg_catalog.now())
+  ) into v_request_id;
+  return v_request_id;
+end;
+$function$;
+revoke all on function private.invoke_identity_document_retention_cleanup() from public, anon, authenticated;
+grant execute on function private.invoke_identity_document_retention_cleanup() to service_role;
