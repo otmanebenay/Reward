@@ -566,23 +566,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openCpaLead() async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
-      notice('سجّل الدخول أولاً لفتح عروض CPAlead.');
+    if (Supabase.instance.client.auth.currentUser == null) {
+      notice('سجّل الدخول أولاً لعرض عروض CPAlead.');
       return;
     }
-    try {
-      final uri = Uri.https(
-        'www.akamaicdn.org',
-        '/wall/Qfl8',
-        {'subid': user.id},
-      );
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => OfferwallWebViewPage(uri: uri),
-      ));
-    } catch (_) {
-      if (mounted) notice('تعذر فتح عروض CPAlead الآن. تحقق من اتصال الإنترنت.');
-    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const CpaLeadOffersPage(),
+    ));
+    await _loadWallet();
   }
 
   Future<void> _openTopUp() async {
@@ -613,10 +604,18 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     try {
-      final rows = await Supabase.instance.client.from('app_notifications')
+      final client = Supabase.instance.client;
+      final personalRows = await client.from('app_notifications')
           .select('id').eq('user_id', user.id).isFilter('read_at', null);
+      final broadcastRows = await client.from('app_notifications')
+          .select('id').isFilter('user_id', null);
+      final receipts = await client.from('app_notification_reads')
+          .select('notification_id').eq('user_id', user.id);
+      final readIds = receipts.map((row) => row['notification_id'].toString()).toSet();
+      final unreadBroadcastCount = broadcastRows
+          .where((row) => !readIds.contains(row['id'].toString())).length;
       if (mounted && Supabase.instance.client.auth.currentUser?.id == user.id) {
-        setState(() => unreadNotificationCount = rows.length);
+        setState(() => unreadNotificationCount = personalRows.length + unreadBroadcastCount);
       }
     } catch (_) {}
   }
@@ -733,9 +732,17 @@ class _HomePageState extends State<HomePage> {
     ]),
     const SizedBox(height: 8),
     Row(children: [
-      Expanded(child: taskCard(Icons.play_circle_fill, 'شاهد فيديو', 'اكسب نقاطا')),
+      Expanded(child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => setState(() => tab = 1),
+        child: taskCard(Icons.play_circle_fill, 'عروض متنوعة', 'اكتشف فرص الربح المتاحة'),
+      )),
       const SizedBox(width: 12),
-      Expanded(child: taskCard(Icons.assignment, 'استطلاع رأي', 'شارك برأيك')),
+      Expanded(child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: (offerProviderVisibility['cpx_research'] ?? true) ? _openCpxResearch : null,
+        child: taskCard(Icons.assignment, 'استطلاع رأي', 'اعرض الاستبيانات ومكافآتها مباشرة'),
+      )),
     ]),
     const SizedBox(height: 12),
     Row(children: [
@@ -801,21 +808,6 @@ class _HomePageState extends State<HomePage> {
           subtitle: const Text('افتح Offerwall.GG واكسب نقاطاً عند إكمال العروض والتحقق منها.'),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: _openOfferwall,
-        ),
-      ),
-      if (offerProviderVisibility['cpx_research'] ?? true) Card(
-        color: Colors.white,
-        elevation: 0,
-        child: ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: Color(0xFFE7F2FF),
-            child: Icon(Icons.poll_rounded, color: brandBlue),
-          ),
-          title: const Text('استبيانات CPX Research',
-            style: TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: const Text('تصفح الاستبيانات المتاحة ومكافآتها داخل Reward.'),
-          trailing: const Icon(Icons.chevron_left_rounded),
-          onTap: _openCpxResearch,
         ),
       ),
       if (offerProviderVisibility['cpalead'] ?? true) Card(
@@ -1813,6 +1805,253 @@ class _HomePageState extends State<HomePage> {
 
 
 
+class CpaLeadOffersPage extends StatefulWidget {
+  const CpaLeadOffersPage({super.key});
+  @override
+  State<CpaLeadOffersPage> createState() => _CpaLeadOffersPageState();
+}
+
+class _CpaLeadOffersPageState extends State<CpaLeadOffersPage> {
+  List<Map<String, dynamic>> offers = [];
+  bool loading = true;
+  String? error;
+  Timer? refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadOffers();
+    refreshTimer = Timer.periodic(const Duration(seconds: 120), (_) => loadOffers());
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadOffers() async {
+    if (loading && offers.isNotEmpty) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'cpalead-offers',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['status'] != 'success') {
+        final reason = data is Map ? data['error']?.toString() : null;
+        throw Exception(reason ?? 'تعذر تحميل العروض');
+      }
+      final raw = data['offers'];
+      final next = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      setState(() { offers = next; loading = false; error = null; });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { loading = false; error = 'تعذر جلب عروض CPAlead حالياً. حاول لاحقاً.'; });
+    }
+  }
+
+  Future<void> openOffer(Map<String, dynamic> offer) async {
+    final raw = offer['link']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط العرض غير صالح.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+    if (mounted) await loadOffers();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('عروض CPAlead')),
+      body: loading && offers.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error != null && offers.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 90),
+                  const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.blueGrey),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54)),
+                  ),
+                ])
+              : offers.isEmpty
+                  ? ListView(children: const [
+                      SizedBox(height: 90),
+                      Icon(Icons.local_offer_outlined, size: 52, color: brandBlue),
+                      SizedBox(height: 12),
+                      Center(child: Text('لا توجد عروض متاحة الآن',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 28),
+                        child: Text('تتغير العروض حسب بلدك ونوع جهازك. سنبحث عن عروض جديدة تلقائياً.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54)),
+                      ),
+                    ])
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF7EF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(children: [
+                            Icon(Icons.verified_outlined, color: Color(0xFF168A4A)),
+                            SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'المكافأة المعروضة هي حصتك الصافية فقط، وتضاف بعد تأكيد CPAlead لإتمام العرض.',
+                              style: TextStyle(fontSize: 12, height: 1.4),
+                            )),
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        ...offers.map((offer) {
+                          final events = (offer['events'] as List?)
+                              ?.whereType<Map>()
+                              .map((e) => Map<String, dynamic>.from(e))
+                              .toList() ?? <Map<String, dynamic>>[];
+                          final eventTotal = events.fold<int>(0, (sum, e) =>
+                              sum + ((e['reward_points'] as num?)?.round() ?? 0));
+                          final reward = eventTotal > 0
+                              ? eventTotal
+                              : ((offer['reward_points'] as num?)?.round() ?? 0);
+                          final conversion = offer['conversion']?.toString() ?? '';
+                          final description = offer['description']?.toString() ?? '';
+                          final device = offer['device']?.toString() ?? '';
+                          final payoutType = offer['payout_type']?.toString() ?? '';
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xFFE8EDF4)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => openOffer(offer),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      const CircleAvatar(
+                                        backgroundColor: Color(0xFFE9F8EF),
+                                        child: Icon(Icons.rocket_launch_rounded,
+                                            color: Color(0xFF168A4A)),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
+                                        offer['title']?.toString() ?? 'عرض CPAlead',
+                                        style: const TextStyle(fontWeight: FontWeight.w900),
+                                      )),
+                                      if (payoutType.isNotEmpty) Chip(
+                                        label: Text(payoutType,
+                                            style: const TextStyle(fontSize: 10)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ]),
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 9),
+                                      Text(description,
+                                        style: const TextStyle(color: Colors.black54, height: 1.35)),
+                                    ],
+                                    if (conversion.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        const Icon(Icons.task_alt_rounded, size: 17, color: brandBlue),
+                                        const SizedBox(width: 7),
+                                        Expanded(child: Text(conversion,
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                      ]),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    Row(children: [
+                                      Expanded(child: _offerMetric(
+                                        Icons.stars_rounded, '$reward نقطة', 'مكافأتك الصافية')),
+                                      Expanded(child: _offerMetric(
+                                        Icons.devices_rounded, device.isEmpty ? 'متعدد' : device, 'الأجهزة')),
+                                      Expanded(child: _offerMetric(
+                                        Icons.flag_outlined,
+                                        (offer['countries'] as List?)?.length.toString() ?? 'متاح',
+                                        'الدول')),
+                                    ]),
+                                    if (events.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      const Text('مكافآت مراحل العرض',
+                                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                      const SizedBox(height: 6),
+                                      ...events.map((event) => Padding(
+                                        padding: const EdgeInsets.only(bottom: 5),
+                                        child: Row(children: [
+                                          Expanded(child: Text(
+                                            event['name']?.toString() ?? 'إنجاز',
+                                            style: const TextStyle(fontSize: 12))),
+                                          Text(((event['reward_points'] as num?)?.round() ?? 0).toString() + ' نقطة',
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                        ]),
+                                      )),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    SizedBox(
+                                      height: 43,
+                                      child: FilledButton(
+                                        onPressed: () => openOffer(offer),
+                                        child: const Text('ابدأ العرض'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        if (loading) const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: LinearProgressIndicator()),
+                        ),
+                        if (error != null) Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(error!, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('يتم تحديث قائمة العروض تلقائياً كل دقيقتين.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black45, fontSize: 11)),
+                      ],
+                    ),
+    ),
+  );
+
+  Widget _offerMetric(IconData icon, String value, String label) => Column(
+    children: [
+      Icon(icon, size: 18, color: brandBlue),
+      const SizedBox(height: 4),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+    ],
+  );
+}
+
 class CpxResearchSurveysPage extends StatefulWidget {
   const CpxResearchSurveysPage({super.key});
   @override
@@ -1988,7 +2227,7 @@ class _CpxResearchSurveysPageState extends State<CpxResearchSurveysPage> {
                                     const SizedBox(height: 13),
                                     Row(children: [
                                       Expanded(child: _surveyMetric(Icons.stars_rounded,
-                                        '$payout نقطة', 'المكافأة')),
+                                        '$payout نقطة', 'مكافأتك الصافية')),
                                       Expanded(child: _surveyMetric(Icons.schedule_rounded,
                                         '$minutes دقائق', 'المدة')),
                                       Expanded(child: _surveyMetric(Icons.thumb_up_alt_outlined,
@@ -2335,21 +2574,47 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (loading) return;
     setState(() { loading = true; error = null; });
     try {
-      final rows = await Supabase.instance.client
-          .from('app_notifications')
+      final client = Supabase.instance.client;
+      final rows = await client.from('app_notifications')
           .select('id,user_id,title,body,created_at,read_at')
           .order('created_at', ascending: false)
           .limit(50);
       if (!mounted) return;
-      final user = Supabase.instance.client.auth.currentUser;
+      final user = client.auth.currentUser;
       if (user != null) {
-        final unreadIds = rows.where((row) => row['user_id'] == user.id && row['read_at'] == null)
-            .map((row) => row['id']).whereType<Object>().toList();
-        if (unreadIds.isNotEmpty) {
-          final now = DateTime.now().toUtc().toIso8601String();
-          await Supabase.instance.client.from('app_notifications').update({'read_at': now})
+        final broadcastIds = rows.where((row) => row['user_id'] == null)
+            .map((row) => row['id'].toString()).toList();
+        final receipts = broadcastIds.isEmpty ? <dynamic>[] : await client
+            .from('app_notification_reads').select('notification_id,read_at')
+            .eq('user_id', user.id).inFilter('notification_id', broadcastIds);
+        final receiptById = <String, String>{
+          for (final receipt in receipts)
+            receipt['notification_id'].toString(): receipt['read_at'].toString(),
+        };
+        final now = DateTime.now().toUtc().toIso8601String();
+        final personalUnread = rows.where((row) =>
+            row['user_id'] == user.id && row['read_at'] == null).toList();
+        if (personalUnread.isNotEmpty) {
+          await client.from('app_notifications').update({'read_at': now})
               .eq('user_id', user.id).isFilter('read_at', null);
-          for (final row in rows) { if (row['user_id'] == user.id && row['read_at'] == null) row['read_at'] = now; }
+        }
+        final broadcastUnread = rows.where((row) =>
+            row['user_id'] == null && !receiptById.containsKey(row['id'].toString())).toList();
+        if (broadcastUnread.isNotEmpty) {
+          await client.from('app_notification_reads').insert(
+            broadcastUnread.map((row) => {
+              'notification_id': row['id'],
+              'user_id': user.id,
+              'read_at': now,
+            }).toList(),
+          );
+        }
+        for (final row in rows) {
+          if (row['user_id'] == user.id && row['read_at'] == null) {
+            row['read_at'] = now;
+          } else if (row['user_id'] == null) {
+            row['read_at'] = receiptById[row['id'].toString()] ?? now;
+          }
         }
       }
       if (!mounted) return;
@@ -2364,13 +2629,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> markAsRead(Map<String, dynamic> item) async {
-    if (item['read_at'] != null || item['user_id'] == null) return;
+    if (item['read_at'] != null) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
     try {
       final now = DateTime.now().toUtc().toIso8601String();
-      await Supabase.instance.client.from('app_notifications')
-          .update({'read_at': now})
-          .eq('id', item['id'])
-          .eq('user_id', Supabase.instance.client.auth.currentUser!.id);
+      if (item['user_id'] == null) {
+        await Supabase.instance.client.from('app_notification_reads').upsert({
+          'notification_id': item['id'],
+          'user_id': user.id,
+          'read_at': now,
+        }, onConflict: 'notification_id,user_id');
+      } else if (item['user_id'] == user.id) {
+        await Supabase.instance.client.from('app_notifications')
+            .update({'read_at': now})
+            .eq('id', item['id'])
+            .eq('user_id', user.id);
+      }
       if (!mounted) return;
       setState(() {
         final index = notifications.indexWhere((n) => n['id'] == item['id']);
