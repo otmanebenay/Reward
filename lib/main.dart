@@ -1063,25 +1063,25 @@ class _HomePageState extends State<HomePage> {
     Row(children: [
       Expanded(child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: (offerProviderVisibility['cpalead'] ?? true) ? _openCpaLead : null,
+        onTap: (offerProviderVisibility['cpalead'] ?? true) && !_isRestricted('offers') ? _openCpaLead : null,
         child: taskCard(Icons.play_circle_fill, 'المهام', 'افتح عروض CPAlead واربح النقاط مباشرة'),
       )),
       const SizedBox(width: 12),
       Expanded(child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: (offerProviderVisibility['cpx_research'] ?? true) ? _openCpxResearch : null,
+        onTap: (offerProviderVisibility['cpx_research'] ?? true) && !_isRestricted('offers') ? _openCpxResearch : null,
         child: taskCard(Icons.assignment, 'استطلاع رأي', 'اعرض الاستبيانات ومكافآتها مباشرة'),
       )),
     ]),
     const SizedBox(height: 12),
     Row(children: [
-      Expanded(child: InkWell(onTap: () => setState(() => tab = 1),
-        child: taskCard(Icons.emoji_events_rounded, 'مهام يومية وتحديات', 'أنجز التحديات واكتشف بقية العروض'))),
+      Expanded(child: InkWell(onTap: _isRestricted('tasks') && _isRestricted('offers') ? null : () => setState(() => tab = 1),
+        child: taskCard(Icons.emoji_events_rounded, 'مهام يومية وتحديات', _isRestricted('tasks') ? 'المهام مقيّدة حالياً' : 'أنجز التحديات واكتشف بقية العروض'))),
       const SizedBox(width: 12),
       Expanded(child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: _inviteFriends,
-        child: taskCard(Icons.people, 'ادع أصدقاءك', 'اربح مع أصدقائك'),
+        onTap: _isRestricted('referrals') ? null : _inviteFriends,
+        child: taskCard(Icons.people, 'ادع أصدقاءك', _isRestricted('referrals') ? 'الإحالات مقيّدة حالياً' : 'اربح مع أصدقائك'),
       )),
     ]),
     const SizedBox(height: 24),
@@ -1092,7 +1092,7 @@ class _HomePageState extends State<HomePage> {
       title: const Text('اتصالات المغرب • Orange • inwi'),
       subtitle: const Text('طلب تعبئة يدوية ابتداءً من 5 دراهم'),
       trailing: const Icon(Icons.chevron_left),
-      onTap: _openTopUp,
+      onTap: _isRestricted('topups') ? null : _openTopUp,
     )),
     if (isRewardAdmin) Card(color: Colors.white, elevation: 0, child: ListTile(
       leading: const Icon(Icons.admin_panel_settings, color: brandBlue),
@@ -1106,7 +1106,7 @@ class _HomePageState extends State<HomePage> {
       leading: const CircleAvatar(backgroundColor: Color(0xFFE7F2FF), child: Icon(Icons.storefront_outlined, color: brandBlue)),
       title: const Text('متجر النقاط', style: TextStyle(fontWeight: FontWeight.w800)),
       subtitle: const Text('استبدل نقاطك بمكافآت متاحة وتابع طلباتك'),
-      trailing: const Icon(Icons.chevron_left_rounded), onTap: _openRewardStore,
+      trailing: const Icon(Icons.chevron_left_rounded), onTap: _isRestricted('store') ? null : _openRewardStore,
     )),
     Card(color: Colors.white, elevation: 0, child: ListTile(
       leading: const CircleAvatar(backgroundColor: Color(0xFFE7F2FF), child: Icon(Icons.support_agent_rounded, color: brandBlue)),
@@ -1124,7 +1124,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(height: 8),
       const Text('تابع التحديات اليومية والمهام المتاحة، أو انتقل إلى بقية عروض الربح.'),
       const SizedBox(height: 14),
-      if (offerProviderVisibility['offerwall'] ?? true) Card(
+      if ((offerProviderVisibility['offerwall'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -1139,7 +1139,7 @@ class _HomePageState extends State<HomePage> {
           onTap: _openOfferwall,
         ),
       ),
-      if (offerProviderVisibility['cpalead'] ?? true) Card(
+      if ((offerProviderVisibility['cpalead'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -1154,7 +1154,7 @@ class _HomePageState extends State<HomePage> {
           onTap: _openCpaLead,
         ),
       ),
-      if (offerProviderVisibility['cpx_research'] ?? true) Card(
+      if ((offerProviderVisibility['cpx_research'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -1169,7 +1169,7 @@ class _HomePageState extends State<HomePage> {
           onTap: _openCpxResearch,
         ),
       ),
-      if (offerProviderVisibility['tplayad'] ?? true) Card(
+      if ((offerProviderVisibility['tplayad'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
         child: ListTile(
@@ -1185,7 +1185,8 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
       const SizedBox(height: 16),
-      if (tasksLoading && availableTasks.isEmpty)
+      if (_isRestricted('tasks')) _restrictionCard('tasks')
+      else if (tasksLoading && availableTasks.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32),
           child: CircularProgressIndicator()))
       else if (availableTasks.isEmpty)
@@ -1711,6 +1712,12 @@ class _HomePageState extends State<HomePage> {
                       onPressed: _submitIdentityVerification),
             ),
           ),
+          if (activeRestrictions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('حالة الخدمات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            ...activeRestrictions.keys.map((key) => _restrictionCard(key)),
+          ],
           if (profileData['avatar_path'] != null)
             Align(alignment: Alignment.centerLeft, child: TextButton.icon(
               onPressed: profileMediaBusy ? null : _deleteAvatar,
