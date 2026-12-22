@@ -1040,7 +1040,7 @@ class _HomePageState extends State<HomePage> {
           final nextThreshold = (progressRow['next_threshold'] as num?)?.toInt();
           final firstTier = task['reward_tiers'] is List && (task['reward_tiers'] as List).isNotEmpty
               ? (task['reward_tiers'] as List).first : null;
-          final configuredThreshold = conditionType == 'referrals'
+          final configuredThreshold = (conditionType == 'referrals' || conditionType == 'friend_tasks')
               ? config['friend_count'] : config['threshold'];
           final fallbackThreshold = int.tryParse(configuredThreshold?.toString() ?? '') ??
               (firstTier is Map ? int.tryParse(firstTier['threshold']?.toString() ?? '') : null) ?? 1;
