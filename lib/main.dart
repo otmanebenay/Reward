@@ -3051,22 +3051,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   List<Map<String, dynamic>> notifications = [];
   bool loading = false;
   String? error;
-  String selectedCategory = 'all';
   Timer? _refreshTimer;
-
-  List<Map<String, dynamic>> get visibleRewards => selectedCategory == 'all'
-      ? rewards : rewards.where((r) => (r['category']?.toString() ?? 'other') == selectedCategory).toList();
-
-  String categoryLabel(String key) {
-    switch (key) {
-      case 'mobile_topup': return 'تعبئة الهاتف';
-      case 'game_topup': return 'تعبئة الألعاب';
-      case 'gift_card': return 'بطاقات الهدايا';
-      case 'voucher': return 'قسائم الخصم';
-      case 'subscription': return 'اشتراكات رقمية';
-      default: return 'أخرى';
-    }
-  }
 
   @override
   void initState() {
@@ -3539,7 +3524,22 @@ class _RewardStorePageState extends State<RewardStorePage> {
   List<Map<String, dynamic>> redemptions = [];
   bool loading = false;
   String? error;
+  String selectedCategory = 'all';
   Timer? _refreshTimer;
+
+  List<Map<String, dynamic>> get visibleRewards => selectedCategory == 'all'
+      ? rewards : rewards.where((r) => (r['category']?.toString() ?? 'other') == selectedCategory).toList();
+
+  String categoryLabel(String key) {
+    switch (key) {
+      case 'mobile_topup': return 'تعبئة الهاتف';
+      case 'game_topup': return 'تعبئة الألعاب';
+      case 'gift_card': return 'بطاقات الهدايا';
+      case 'voucher': return 'قسائم الخصم';
+      case 'subscription': return 'اشتراكات رقمية';
+      default: return 'أخرى';
+    }
+  }
 
   @override
   void initState() {
