@@ -3051,7 +3051,22 @@ class _NotificationsPageState extends State<NotificationsPage> {
   List<Map<String, dynamic>> notifications = [];
   bool loading = false;
   String? error;
+  String selectedCategory = 'all';
   Timer? _refreshTimer;
+
+  List<Map<String, dynamic>> get visibleRewards => selectedCategory == 'all'
+      ? rewards : rewards.where((r) => (r['category']?.toString() ?? 'other') == selectedCategory).toList();
+
+  String categoryLabel(String key) {
+    switch (key) {
+      case 'mobile_topup': return 'تعبئة الهاتف';
+      case 'game_topup': return 'تعبئة الألعاب';
+      case 'gift_card': return 'بطاقات الهدايا';
+      case 'voucher': return 'قسائم الخصم';
+      case 'subscription': return 'اشتراكات رقمية';
+      default: return 'أخرى';
+    }
+  }
 
   @override
   void initState() {
@@ -3542,7 +3557,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
     try {
       final client = Supabase.instance.client;
       final results = await Future.wait([
-        client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity').eq('is_active', true).order('points_cost'),
+        client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity,image_url,category,delivery_mode').eq('is_active', true).order('points_cost'),
         client.from('reward_redemptions').select('id,reward_id,points_spent,status,admin_note,created_at,reward_catalog(title_ar)').order('created_at', ascending: false).limit(30),
       ]);
       if (!mounted) return;
@@ -3626,9 +3641,28 @@ class _RewardStorePageState extends State<RewardStorePage> {
           const SizedBox(height: 20),
           const Text('المكافآت المتاحة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
+          if (rewards.isNotEmpty)
+            SizedBox(height: 42, child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                ChoiceChip(
+                  label: const Text('الكل'),
+                  selected: selectedCategory == 'all',
+                  onSelected: (_) => setState(() => selectedCategory = 'all'),
+                ),
+                ...rewards.map((r) => r['category']?.toString() ?? 'other').toSet().map((category) =>
+                  Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(
+                    label: Text(categoryLabel(category)),
+                    selected: selectedCategory == category,
+                    onSelected: (_) => setState(() => selectedCategory = category),
+                  )),
+                ),
+              ],
+            )),
+          const SizedBox(height: 8),
           if (loading && rewards.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
           else if (error != null && rewards.isEmpty) Text(error!, textAlign: TextAlign.center)
-          else if (rewards.isEmpty) Card(color: Colors.white, elevation: 0, child: Padding(
+          else if (rewards.isEmpty || visibleRewards.isEmpty) Card(color: Colors.white, elevation: 0, child: Padding(
             padding: const EdgeInsets.all(22), child: Column(children: const [
               Icon(Icons.card_giftcard_outlined, size: 42, color: brandBlue),
               SizedBox(height: 10),
@@ -3637,11 +3671,19 @@ class _RewardStorePageState extends State<RewardStorePage> {
               Text('ستظهر المكافآت هنا عندما يضيفها فريق Reward.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
             ]),
           ))
-          else ...rewards.map((r) {
+          else ...visibleRewards.map((r) {
             final stock = r['stock_quantity'] as int?;
             return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10),
               child: Padding(padding: const EdgeInsets.all(15), child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if ((r['image_url']?.toString() ?? '').isNotEmpty)
+                    ClipRRect(borderRadius: BorderRadius.circular(13), child: Image.network(
+                      r['image_url'].toString(), height: 132, width: double.infinity, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(height: 72, color: const Color(0xFFF2F5F9),
+                        alignment: Alignment.center, child: const Icon(Icons.card_giftcard_rounded, color: brandBlue)),
+                    )),
+                  Text(categoryLabel(r['category']?.toString() ?? 'other'),
+                    style: const TextStyle(color: brandBlue, fontSize: 11, fontWeight: FontWeight.w800)),
                   Text(r['title_ar']?.toString() ?? 'مكافأة', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
                   if ((r['description_ar']?.toString() ?? '').isNotEmpty) ...[
                     const SizedBox(height: 5), Text(r['description_ar'].toString(), style: const TextStyle(color: Colors.black54)),
