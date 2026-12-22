@@ -90,6 +90,7 @@ class _HomePageState extends State<HomePage> {
     'offerwall': true, 'cpx_research': true, 'cpalead': true, 'tplayad': true,
   };
   final Map<String, Map<String, dynamic>> latestTaskCompletions = {};
+  final Map<String, Map<String, dynamic>> taskProgressById = {};
 
   @override
   void dispose() {
@@ -154,6 +155,7 @@ class _HomePageState extends State<HomePage> {
             myReferrals.clear();
             availableTasks.clear();
             latestTaskCompletions.clear();
+        taskProgressById.clear();
           });
         }
       }
@@ -552,7 +554,7 @@ class _HomePageState extends State<HomePage> {
       final client = Supabase.instance.client;
       final taskRows = await client
           .from('tasks')
-          .select('id,title_ar,description_ar,task_type,reward_points,daily_limit')
+          .select('id,title_ar,description_ar,task_type,reward_points,daily_limit,task_config,reward_tiers,max_participants')
           .eq('is_active', true)
           .order('created_at', ascending: false);
       final completionRows = await client
@@ -560,6 +562,12 @@ class _HomePageState extends State<HomePage> {
           .select('task_id,status,completed_at')
           .eq('user_id', user.id)
           .order('completed_at', ascending: false);
+      final progressRows = await client.rpc('get_my_task_progress');
+      final progressById = <String, Map<String, dynamic>>{};
+      for (final raw in progressRows as List) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        progressById[row['task_id'].toString()] = row;
+      }
       final latest = <String, Map<String, dynamic>>{};
       for (final raw in completionRows) {
         final row = Map<String, dynamic>.from(raw as Map);
@@ -574,6 +582,9 @@ class _HomePageState extends State<HomePage> {
         latestTaskCompletions
           ..clear()
           ..addAll(latest);
+        taskProgressById
+          ..clear()
+          ..addAll(progressById);
       });
     } catch (_) {
       if (mounted) notice('تعذر تحميل المهام الآن. حاول تحديث الصفحة.');
@@ -1019,6 +1030,21 @@ class _HomePageState extends State<HomePage> {
         ...availableTasks.map((task) {
           final taskId = task['id'].toString();
           final type = task['task_type']?.toString() ?? '';
+          final config = task['task_config'] is Map
+              ? Map<String, dynamic>.from(task['task_config'] as Map) : <String, dynamic>{};
+          final conditionType = config['condition_type']?.toString() ?? '';
+          final automaticProgress = const ['tasks','referrals','friend_tasks','daily'].contains(conditionType);
+          final progressRow = taskProgressById[taskId] ?? <String, dynamic>{};
+          final progressValue = (progressRow['progress'] as num?)?.toInt() ?? 0;
+          final nextThreshold = (progressRow['next_threshold'] as num?)?.toInt();
+          final firstTier = task['reward_tiers'] is List && (task['reward_tiers'] as List).isNotEmpty
+              ? (task['reward_tiers'] as List).first : null;
+          final configuredThreshold = conditionType == 'referrals'
+              ? config['friend_count'] : config['threshold'];
+          final fallbackThreshold = int.tryParse(configuredThreshold?.toString() ?? '') ??
+              (firstTier is Map ? int.tryParse(firstTier['threshold']?.toString() ?? '') : null) ?? 1;
+          final progressTarget = nextThreshold ?? fallbackThreshold;
+          final earnedProgressPoints = (progressRow['earned_points'] as num?)?.toInt() ?? 0;
           final completion = latestTaskCompletions[taskId];
           final status = completion?['status']?.toString();
           final completedAt = completion == null
@@ -1032,15 +1058,22 @@ class _HomePageState extends State<HomePage> {
           final isDaily = type == 'daily';
           final pending = status == 'pending';
           final approved = status == 'approved' && (!isDaily || completedToday);
-          final canClaim = isDaily && !pending && !approved;
-          final statusText = pending
-              ? 'قيد التحقق'
-              : approved
-                  ? (isDaily ? 'تم اليوم' : 'مكتملة')
-                  : status == 'rejected'
-                      ? 'مرفوضة — يمكنك المحاولة لاحقاً'
-                      : 'متاحة';
-          final typeText = isDaily ? 'مهمة يومية' :
+          final canClaim = isDaily && !automaticProgress && !pending && !approved;
+          final statusText = automaticProgress
+              ? (nextThreshold == null && progressValue >= fallbackThreshold
+                  ? 'اكتملت مراحل التحدي' : 'التقدم يُحتسب تلقائياً')
+              : pending
+                  ? 'قيد التحقق'
+                  : approved
+                      ? (isDaily ? 'تم اليوم' : 'مكتملة')
+                      : status == 'rejected'
+                          ? 'مرفوضة — يمكنك المحاولة لاحقاً'
+                          : 'متاحة';
+          final typeText = conditionType == 'tasks' ? 'تحدي إكمال المهام' :
+              conditionType == 'referrals' ? 'تحدي دعوة الأصدقاء' :
+              conditionType == 'friend_tasks' ? 'تحدي إنجازات الأصدقاء' :
+              conditionType == 'daily' ? 'تحدٍ يومي' :
+              isDaily ? 'مهمة يومية' :
               type == 'video' ? 'مشاهدة إعلان' :
               type == 'survey' ? 'استطلاع' :
               type == 'offer' ? 'عرض' : 'تحدٍ';
@@ -1072,6 +1105,26 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 Text(task['description_ar']?.toString() ?? typeText,
                   style: const TextStyle(color: Color(0xFF5F6B7A), height: 1.45)),
+                if (automaticProgress) ...[
+                  const SizedBox(height: 12),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    const Text('تقدمك في التحدي', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    Text('$progressValue / ${progressTarget > 0 ? progressTarget : 1}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: brandBlue)),
+                  ]),
+                  const SizedBox(height: 7),
+                  ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(
+                    minHeight: 8,
+                    value: progressTarget > 0 ? (progressValue / progressTarget).clamp(0.0, 1.0) : 0,
+                    backgroundColor: const Color(0xFFE9EEF5),
+                    color: const Color(0xFFC6A45A),
+                  )),
+                  if (earnedProgressPoints > 0) ...[
+                    const SizedBox(height: 6),
+                    Text('مكافآت المراحل المستلمة: $earnedProgressPoints نقطة',
+                      style: const TextStyle(color: Color(0xFF168A4A), fontSize: 12, fontWeight: FontWeight.w800)),
+                  ],
+                ],
                 const SizedBox(height: 12),
                 Container(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                   decoration: BoxDecoration(color: pending ? const Color(0xFFFFF5E5) : approved ? const Color(0xFFEAF8EF) : const Color(0xFFF2F5F9),
@@ -1084,7 +1137,13 @@ class _HomePageState extends State<HomePage> {
                       color: pending ? Colors.orange.shade800 : approved ? Colors.green.shade800 : Colors.blueGrey)),
                   ])),
                 const SizedBox(height: 12),
-                if (canClaim)
+                if (automaticProgress)
+                  const OutlinedButton.icon(
+                    onPressed: null,
+                    icon: Icon(Icons.auto_awesome_rounded),
+                    label: Text('يتم احتساب التقدم والمكافأة تلقائياً'),
+                  )
+                else if (canClaim)
                   FilledButton.icon(
                     onPressed: taskSubmitting ? null : () => _submitTask(taskId),
                     icon: const Icon(Icons.verified_outlined),
