@@ -136,8 +136,11 @@ class _HomePageState extends State<HomePage> {
           await _loadProfile();
           await _loadReferralStats();
           await _loadTasks();
+          await _loadUnreadNotificationCount();
+          await _loadOfferProviderVisibility();
           await _checkRewardAdmin();
         } else {
+          await _loadUnreadNotificationCount();
           setState(() {
             points = 0;
             reservedPoints = 0;
@@ -608,7 +611,7 @@ class _HomePageState extends State<HomePage> {
       final personalRows = await client.from('app_notifications')
           .select('id').eq('user_id', user.id).isFilter('read_at', null);
       final broadcastRows = await client.from('app_notifications')
-          .select('id').isFilter('user_id', null);
+          .select('id').isFilter('user_id', null).isFilter('read_at', null);
       final receipts = await client.from('app_notification_reads')
           .select('notification_id').eq('user_id', user.id);
       final readIds = receipts.map((row) => row['notification_id'].toString()).toSet();
@@ -2599,7 +2602,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
               .eq('user_id', user.id).isFilter('read_at', null);
         }
         final broadcastUnread = rows.where((row) =>
-            row['user_id'] == null && !receiptById.containsKey(row['id'].toString())).toList();
+            row['user_id'] == null && row['read_at'] == null &&
+            !receiptById.containsKey(row['id'].toString())).toList();
         if (broadcastUnread.isNotEmpty) {
           await client.from('app_notification_reads').insert(
             broadcastUnread.map((row) => {
@@ -2612,7 +2616,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         for (final row in rows) {
           if (row['user_id'] == user.id && row['read_at'] == null) {
             row['read_at'] = now;
-          } else if (row['user_id'] == null) {
+          } else if (row['user_id'] == null && row['read_at'] == null) {
             row['read_at'] = receiptById[row['id'].toString()] ?? now;
           }
         }
@@ -2635,11 +2639,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
     try {
       final now = DateTime.now().toUtc().toIso8601String();
       if (item['user_id'] == null) {
-        await Supabase.instance.client.from('app_notification_reads').upsert({
+        await Supabase.instance.client.from('app_notification_reads').insert({
           'notification_id': item['id'],
           'user_id': user.id,
           'read_at': now,
-        }, onConflict: 'notification_id,user_id');
+        });
       } else if (item['user_id'] == user.id) {
         await Supabase.instance.client.from('app_notifications')
             .update({'read_at': now})
