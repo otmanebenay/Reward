@@ -122,7 +122,10 @@ class _HomePageState extends State<HomePage> {
     _homeRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (!mounted) return;
       _loadUnreadNotificationCount();
-      if (Supabase.instance.client.auth.currentUser != null) _refreshCurrentTab();
+      if (Supabase.instance.client.auth.currentUser != null) {
+        _loadRestrictions();
+        _refreshCurrentTab();
+      }
     });
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
@@ -1124,6 +1127,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(height: 8),
       const Text('تابع التحديات اليومية والمهام المتاحة، أو انتقل إلى بقية عروض الربح.'),
       const SizedBox(height: 14),
+      if (_isRestricted('offers')) _restrictionCard('offers'),
       if ((offerProviderVisibility['offerwall'] ?? true) && !_isRestricted('offers')) Card(
         color: Colors.white,
         elevation: 0,
