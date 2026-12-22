@@ -683,7 +683,12 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: background,
-          title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
+          leading: tab == 0 ? null : IconButton(
+            tooltip: 'رجوع إلى الخلف',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => setState(() => tab = 0),
+          ),
+          title: Text(tab == 1 ? 'مهام يومية وتحديات' : 'Reward', style: const TextStyle(fontWeight: FontWeight.w800)),
           actions: [
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
@@ -747,7 +752,7 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height: 12),
     Row(children: [
       Expanded(child: InkWell(onTap: () => setState(() => tab = 1),
-        child: taskCard(Icons.calendar_month, 'المهام اليومية', 'اكتشف المهام المتاحة'))),
+        child: taskCard(Icons.emoji_events_rounded, 'مهام يومية وتحديات', 'أنجز التحديات واكتشف بقية العروض'))),
       const SizedBox(width: 12),
       Expanded(child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -791,9 +796,9 @@ class _HomePageState extends State<HomePage> {
   Widget tasks() => RefreshIndicator(
     onRefresh: _loadTasks,
     child: ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+      const Text('مهام يومية وتحديات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
-      const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
+      const Text('تابع التحديات اليومية والمهام المتاحة، أو انتقل إلى بقية عروض الربح.'),
       const SizedBox(height: 14),
       if (offerProviderVisibility['offerwall'] ?? true) Card(
         color: Colors.white,
@@ -823,6 +828,21 @@ class _HomePageState extends State<HomePage> {
           subtitle: const Text('اكتشف عروض التطبيقات واكسب نقاطاً بعد تأكيد الإنجاز.'),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: _openCpaLead,
+        ),
+      ),
+      if (offerProviderVisibility['cpx_research'] ?? true) Card(
+        color: Colors.white,
+        elevation: 0,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFE7F2FF),
+            child: Icon(Icons.poll_rounded, color: brandBlue),
+          ),
+          title: const Text('استطلاعات CPX Research',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: const Text('استكشف الاستبيانات المتاحة ومكافآتها.'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: _openCpxResearch,
         ),
       ),
       if (offerProviderVisibility['tplayad'] ?? true) Card(
