@@ -506,34 +506,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openOfferwall() async {
-    try {
-      final response = await Supabase.instance.client.functions.invoke('offerwall-gg-link');
-      final data = response.data;
-      if (response.status != 200 || data is! Map || data['url'] is! String) {
-        final message = data is Map ? data['message']?.toString() : null;
-        notice(message ?? 'تعذر فتح العروض الآن. حاول لاحقاً.');
-        return;
-      }
-      final uri = Uri.tryParse(data['url'] as String);
-      if (uri == null || uri.host != 'offerwall.gg') {
-        notice('تعذر إنشاء رابط آمن للعروض.');
-        return;
-      }
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => OfferwallWebViewPage(uri: uri),
-      ));
-    } on FunctionException catch (e) {
-      if (mounted) {
-        final details = e.details;
-        if (details is Map && details['error'] == 'daily_offer_limit_reached') {
-          notice('لقد أكملت الحد اليومي وهو 5 عروض. عُد غداً.');
-        } else {
-          notice('تعذر الاتصال بخدمة العروض. حاول مجدداً.');
-        }
-      }
-    } catch (_) {
-      if (mounted) notice('تعذر فتح العروض الآن. تحقق من اتصال الإنترنت.');
+    if (Supabase.instance.client.auth.currentUser == null) {
+      notice('سجّل الدخول أولاً لعرض المهام المتاحة.');
+      return;
     }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const OfferwallOffersPage(),
+    ));
+    await _loadWallet();
   }
 
   Future<void> _openTplayad() async {
@@ -1807,6 +1787,238 @@ class _HomePageState extends State<HomePage> {
 }
 
 
+
+class OfferwallOffersPage extends StatefulWidget {
+  const OfferwallOffersPage({super.key});
+  @override
+  State<OfferwallOffersPage> createState() => _OfferwallOffersPageState();
+}
+
+class _OfferwallOffersPageState extends State<OfferwallOffersPage> {
+  List<Map<String, dynamic>> offers = [];
+  bool loading = true;
+  String? error;
+  Timer? refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadOffers();
+    refreshTimer = Timer.periodic(const Duration(seconds: 120), (_) => loadOffers());
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadOffers() async {
+    if (loading && offers.isNotEmpty) return;
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'offerwall-gg-offers',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      if (response.status != 200 || data is! Map || data['status'] != 'success') {
+        final reason = data is Map ? data['error']?.toString() : null;
+        throw Exception(reason ?? 'تعذر تحميل العروض');
+      }
+      final raw = data['offers'];
+      final next = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (!mounted) return;
+      setState(() { offers = next; loading = false; error = null; });
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      final details = e.details;
+      setState(() {
+        loading = false;
+        error = details is Map && details['error'] == 'client_ip_unavailable'
+            ? 'تعذر تحديد اتصال الإنترنت الخاص بجهازك. أعد المحاولة بعد لحظات.'
+            : 'تعذر جلب العروض حالياً. حاول لاحقاً.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { loading = false; error = 'تعذر تحميل العروض. تحقق من اتصال الإنترنت وحاول لاحقاً.'; });
+    }
+  }
+
+  Future<void> openOffer(Map<String, dynamic> offer) async {
+    final raw = offer['click_url']?.toString() ?? '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' || uri.host != 'offerwall.gg') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط العرض غير صالح.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+    if (mounted) await loadOffers();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('عروض متنوعة')),
+      body: loading && offers.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : error != null && offers.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 90),
+                  const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.blueGrey),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54)),
+                  ),
+                ])
+              : offers.isEmpty
+                  ? ListView(children: const [
+                      SizedBox(height: 90),
+                      Icon(Icons.local_offer_outlined, size: 52, color: brandBlue),
+                      SizedBox(height: 12),
+                      Center(child: Text('لا توجد عروض متاحة الآن',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 28),
+                        child: Text('تتغير العروض حسب بلدك وجهازك. سنبحث عن عروض جديدة تلقائياً.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54)),
+                      ),
+                    ])
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF7EF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(children: [
+                            Icon(Icons.verified_outlined, color: Color(0xFF168A4A)),
+                            SizedBox(width: 9),
+                            Expanded(child: Text(
+                              'المكافأة المعروضة هي حصتك الصافية 30%، وتضاف بعد تأكيد إتمام العرض.',
+                              style: TextStyle(fontSize: 12, height: 1.4),
+                            )),
+                          ]),
+                        ),
+                        const SizedBox(height: 12),
+                        ...offers.map((offer) {
+                          final variable = offer['reward_is_variable'] == true;
+                          final reward = (offer['reward_points'] as num?)?.round() ?? 0;
+                          final description = offer['description']?.toString() ?? '';
+                          final requirements = offer['requirements']?.toString() ?? '';
+                          final devices = (offer['devices'] as List?)?.map((e) => e.toString()).join('، ') ?? '';
+                          final categories = (offer['categories'] as List?)?.map((e) => e.toString()).join('، ') ?? '';
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xFFE8EDF4)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => openOffer(offer),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      const CircleAvatar(
+                                        backgroundColor: Color(0xFFEAF3FF),
+                                        child: Icon(Icons.local_offer_outlined, color: brandBlue),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
+                                        offer['name']?.toString() ?? 'عرض',
+                                        style: const TextStyle(fontWeight: FontWeight.w900),
+                                      )),
+                                      if (offer['featured'] == true) const Chip(
+                                        label: Text('مميز', style: TextStyle(fontSize: 10)),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ]),
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 9),
+                                      Text(description,
+                                        style: const TextStyle(color: Colors.black54, height: 1.35)),
+                                    ],
+                                    if (requirements.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        const Icon(Icons.task_alt_rounded, size: 17, color: brandBlue),
+                                        const SizedBox(width: 7),
+                                        Expanded(child: Text(requirements,
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                      ]),
+                                    ],
+                                    const SizedBox(height: 13),
+                                    Row(children: [
+                                      Expanded(child: _offerwallMetric(
+                                        Icons.stars_rounded,
+                                        (variable ? 'حتى ' : '') + reward.toString() + ' نقطة',
+                                        'مكافأتك الصافية')),
+                                      Expanded(child: _offerwallMetric(
+                                        Icons.devices_rounded, devices.isEmpty ? 'متعدد' : devices, 'الأجهزة')),
+                                      Expanded(child: _offerwallMetric(
+                                        Icons.category_outlined, categories.isEmpty ? 'متنوع' : categories, 'التصنيف')),
+                                    ]),
+                                    const SizedBox(height: 13),
+                                    SizedBox(
+                                      height: 43,
+                                      child: FilledButton(
+                                        onPressed: () => openOffer(offer),
+                                        child: const Text('ابدأ العرض'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        if (loading) const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: LinearProgressIndicator()),
+                        ),
+                        if (error != null) Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(error!, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('يتم تحديث قائمة العروض تلقائياً كل دقيقتين.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black45, fontSize: 11)),
+                      ],
+                    ),
+    ),
+  );
+
+  Widget _offerwallMetric(IconData icon, String value, String label) => Column(
+    children: [
+      Icon(icon, size: 18, color: brandBlue),
+      const SizedBox(height: 4),
+      Text(value, textAlign: TextAlign.center,
+        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+      Text(label, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+    ],
+  );
+}
 
 class CpaLeadOffersPage extends StatefulWidget {
   const CpaLeadOffersPage({super.key});
