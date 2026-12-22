@@ -471,6 +471,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _refreshAccount() async {
     await Future.wait([
       _loadProfile(),
+      _loadRestrictions(),
       _loadReferralStats(),
       _loadWallet(),
     ]);
@@ -479,7 +480,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _inviteFriends() async {
     if (_isRestricted('referrals')) { notice(_restrictionReason('referrals')); return; }
     if (profileLoading) return;
-    var code = profileData['referral_code'?.toString().trim() ?? '';
+    var code = profileData['referral_code']?.toString().trim() ?? '';
     if (code.isEmpty) {
       await _loadProfile();
       code = profileData['referral_code']?.toString().trim() ?? '';
