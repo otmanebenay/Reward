@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -74,7 +75,10 @@ class _HomePageState extends State<HomePage> {
   bool isRewardAdmin = false;
   bool profileLoading = false;
   bool profileSaving = false;
+  bool profileMediaBusy = false;
   bool profileLoaded = false;
+  String? identityVerificationStatus;
+  String? identityReviewReason;
   Map<String, dynamic> profileData = {};
   List<Map<String, dynamic>> myReferrals = [];
   bool referralsLoading = false;
@@ -221,18 +225,153 @@ class _HomePageState extends State<HomePage> {
     try {
       final row = await Supabase.instance.client
           .from('profiles')
-          .select('first_name,last_name,date_of_birth,city,postal_code,referral_code')
+          .select('first_name,last_name,date_of_birth,city,postal_code,referral_code,username,public_id,avatar_url,avatar_path')
           .eq('id', user.id)
           .maybeSingle();
+      final verificationRows = await Supabase.instance.client
+          .from('id_verification_requests')
+          .select('status,review_reason')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(1);
       if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      final latestVerification = verificationRows.isEmpty
+          ? null : Map<String, dynamic>.from(verificationRows.first as Map);
       setState(() {
         profileData = row == null ? {} : Map<String, dynamic>.from(row);
+        identityVerificationStatus = latestVerification?['status']?.toString();
+        identityReviewReason = latestVerification?['review_reason']?.toString();
         profileLoaded = true;
       });
     } catch (_) {
       if (mounted) notice('تعذر تحميل بيانات الحساب. حاول تحديث الصفحة.');
     } finally {
       if (mounted) setState(() => profileLoading = false);
+    }
+  }
+
+  String _imageExtension(XFile file) {
+    final ext = file.name.split('.').last.toLowerCase();
+    return const ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : '';
+  }
+
+  String _imageMime(String ext) {
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg': return 'image/jpeg';
+      case 'png': return 'image/png';
+      case 'webp': return 'image/webp';
+      default: return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _pickAndUploadAvatar() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || profileMediaBusy) return;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 86, maxWidth: 1600, maxHeight: 1600,
+      );
+      if (file == null) return;
+      final ext = _imageExtension(file);
+      if (ext.isEmpty) {
+        notice('الصيغ المسموحة: JPG وPNG وWEBP.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        notice('حجم الصورة الشخصية يجب ألا يتجاوز 5 ميغابايت.');
+        return;
+      }
+      setState(() => profileMediaBusy = true);
+      final client = Supabase.instance.client;
+      final path = '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await client.storage.from('profile-avatars').uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: _imageMime(ext), upsert: true),
+      );
+      final oldPath = profileData['avatar_path']?.toString();
+      final url = client.storage.from('profile-avatars').getPublicUrl(path);
+      await client.from('profiles').update({'avatar_url': url, 'avatar_path': path}).eq('id', user.id);
+      if (oldPath != null && oldPath.isNotEmpty && oldPath != path) {
+        try { await client.storage.from('profile-avatars').remove([oldPath]); } catch (_) {}
+      }
+      await _loadProfile();
+      if (mounted) notice('تم تحديث صورتك الشخصية.');
+    } catch (_) {
+      if (mounted) notice('تعذر رفع الصورة الشخصية. تحقق من اتصال الإنترنت وحاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => profileMediaBusy = false);
+    }
+  }
+
+  Future<void> _deleteAvatar() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final path = profileData['avatar_path']?.toString();
+    if (user == null || path == null || path.isEmpty || profileMediaBusy) return;
+    setState(() => profileMediaBusy = true);
+    try {
+      await Supabase.instance.client.storage.from('profile-avatars').remove([path]);
+      await Supabase.instance.client.from('profiles')
+          .update({'avatar_url': null, 'avatar_path': null}).eq('id', user.id);
+      await _loadProfile();
+      if (mounted) notice('تم حذف الصورة الشخصية.');
+    } catch (_) {
+      if (mounted) notice('تعذر حذف الصورة الشخصية. حاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => profileMediaBusy = false);
+    }
+  }
+
+  Future<void> _submitIdentityVerification() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || profileMediaBusy || identityVerificationStatus == 'pending' ||
+        identityVerificationStatus == 'approved') return;
+    try {
+      final picker = ImagePicker();
+      final front = await picker.pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 2200);
+      if (front == null) return;
+      final back = await picker.pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 2200);
+      if (back == null) return;
+      final frontExt = _imageExtension(front);
+      final backExt = _imageExtension(back);
+      if (frontExt.isEmpty || backExt.isEmpty) {
+        notice('الصيغ المسموحة لصور الهوية: JPG وPNG وWEBP.');
+        return;
+      }
+      final frontBytes = await front.readAsBytes();
+      final backBytes = await back.readAsBytes();
+      if (frontBytes.length > 8 * 1024 * 1024 || backBytes.length > 8 * 1024 * 1024) {
+        notice('يجب ألا يتجاوز حجم كل صورة 8 ميغابايت.');
+        return;
+      }
+      setState(() => profileMediaBusy = true);
+      final client = Supabase.instance.client;
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final frontPath = '${user.id}/${stamp}_front.$frontExt';
+      final backPath = '${user.id}/${stamp}_back.$backExt';
+      try {
+        await client.storage.from('identity-documents').uploadBinary(
+          frontPath, frontBytes, fileOptions: FileOptions(contentType: _imageMime(frontExt)),
+        );
+        await client.storage.from('identity-documents').uploadBinary(
+          backPath, backBytes, fileOptions: FileOptions(contentType: _imageMime(backExt)),
+        );
+        await client.from('id_verification_requests').insert({
+          'user_id': user.id,
+          'front_image_path': frontPath,
+          'back_image_path': backPath,
+          'status': 'pending',
+        });
+      } catch (_) {
+        try { await client.storage.from('identity-documents').remove([frontPath, backPath]); } catch (_) {}
+        rethrow;
+      }
+      await _loadProfile();
+      if (mounted) notice('تم إرسال صور الهوية للمراجعة اليدوية. ستظهر النتيجة في حسابك.');
+    } catch (_) {
+      if (mounted) notice('تعذر إرسال طلب التوثيق. قد يكون لديك طلب قيد المراجعة بالفعل.');
+    } finally {
+      if (mounted) setState(() => profileMediaBusy = false);
     }
   }
 
@@ -1229,15 +1368,21 @@ class _HomePageState extends State<HomePage> {
               borderRadius: BorderRadius.circular(24),
             ),
             child: Row(children: [
-              Container(
-                width: 58, height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.16),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24),
+              Stack(clipBehavior: Clip.none, children: [
+                CircleAvatar(
+                  radius: 31,
+                  backgroundColor: Colors.white.withOpacity(0.16),
+                  backgroundImage: (profileData['avatar_url']?.toString().isNotEmpty ?? false)
+                      ? NetworkImage(profileData['avatar_url'].toString()) : null,
+                  child: (profileData['avatar_url']?.toString().isNotEmpty ?? false)
+                      ? null : const Icon(Icons.person_rounded, color: Colors.white, size: 32),
                 ),
-                child: const Icon(Icons.person_rounded, color: Colors.white, size: 32),
-              ),
+                Positioned(bottom: -8, right: -9, child: IconButton(
+                  tooltip: 'تغيير الصورة الشخصية',
+                  onPressed: profileMediaBusy ? null : _pickAndUploadAvatar,
+                  icon: const Icon(Icons.add_a_photo_rounded, color: Colors.white, size: 18),
+                )),
+              ]),
               const SizedBox(width: 14),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(fullName.isEmpty ? 'مرحباً بك في Reward' : fullName,
@@ -1245,10 +1390,46 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 4),
                 Text(user.email ?? 'لا يوجد بريد إلكتروني',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                const SizedBox(height: 4),
+                Text('@${profileData['username'] ?? 'user'}  •  ${profileData['public_id'] ?? '—'}',
+                  style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 12, fontWeight: FontWeight.w800)),
               ])),
               const Icon(Icons.verified_user_outlined, color: Color(0xFF8CE7FF)),
             ]),
           ),
+          const SizedBox(height: 14),
+          Card(
+            color: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: ListTile(
+              leading: Icon(
+                identityVerificationStatus == 'approved' ? Icons.verified_rounded : Icons.badge_outlined,
+                color: identityVerificationStatus == 'approved' ? Colors.green : brandBlue,
+              ),
+              title: Text(identityVerificationStatus == 'approved'
+                  ? 'الحساب موثّق' : 'توثيق الهوية (اختياري)',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                identityVerificationStatus == 'approved' ? 'تمت مراجعة هويتك واعتمادها.' :
+                identityVerificationStatus == 'pending' ? 'طلبك قيد المراجعة اليدوية.' :
+                identityVerificationStatus == 'rejected'
+                    ? 'تم رفض الطلب: ${identityReviewReason ?? 'راجع الإدارة لمزيد من التفاصيل.'}'
+                    : 'أرسل صورة الوجه الأمامي والخلفي لبطاقة الهوية للمراجعة.',
+              ),
+              trailing: identityVerificationStatus == 'pending' || identityVerificationStatus == 'approved'
+                  ? const Icon(Icons.lock_clock_rounded, color: Colors.black45)
+                  : profileMediaBusy ? const SizedBox(width: 22,height: 22,child: CircularProgressIndicator(strokeWidth: 2))
+                  : IconButton(icon: const Icon(Icons.upload_file_rounded),
+                      onPressed: _submitIdentityVerification),
+            ),
+          ),
+          if (profileData['avatar_path'] != null)
+            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              onPressed: profileMediaBusy ? null : _deleteAvatar,
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              label: const Text('حذف الصورة الشخصية'),
+            )),
           const SizedBox(height: 18),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             const Text('المعلومات الشخصية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
