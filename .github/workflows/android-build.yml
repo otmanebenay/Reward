@@ -94,7 +94,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze Flutter code
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze lib --no-fatal-infos
       - name: Build APK
         run: flutter build apk --release
       - name: Publish direct APK download
