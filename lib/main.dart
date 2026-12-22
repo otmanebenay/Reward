@@ -1451,8 +1451,14 @@ class _HomePageState extends State<HomePage> {
                 Text(user.email ?? 'لا يوجد بريد إلكتروني',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 const SizedBox(height: 4),
-                Text('@${profileData['username'] ?? 'user'}  •  ${profileData['public_id'] ?? '—'}',
-                  style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 12, fontWeight: FontWeight.w800)),
+                Row(children: [
+                  Flexible(child: Text('@${profileData['username'] ?? 'user'}  •  ${profileData['public_id'] ?? '—'}',
+                    style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 12, fontWeight: FontWeight.w800))),
+                  if (identityVerificationStatus == 'approved') ...[
+                    const SizedBox(width: 5),
+                    const Icon(Icons.verified_rounded, color: Color(0xFF75E0A1), size: 17),
+                  ],
+                ]),
               ])),
               const Icon(Icons.verified_user_outlined, color: Color(0xFF8CE7FF)),
             ]),
