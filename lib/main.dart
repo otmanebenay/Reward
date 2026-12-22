@@ -1120,6 +1120,19 @@ class _HomePageState extends State<HomePage> {
                     backgroundColor: const Color(0xFFE9EEF5),
                     color: const Color(0xFFC6A45A),
                   )),
+                  if (task['reward_tiers'] is List && (task['reward_tiers'] as List).isNotEmpty) ...[
+                    const SizedBox(height: 9),
+                    Wrap(spacing: 7, runSpacing: 7, children: (task['reward_tiers'] as List)
+                      .whereType<Map>().map((tier) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                        decoration: BoxDecoration(color: const Color(0xFFFFF8E8),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: const Color(0xFFEEDDB7))),
+                        child: Text('عند ${tier['threshold']} إنجاز • ${tier['points']} نقطة',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+                            color: Color(0xFF8A6826))),
+                      )).toList()),
+                  ],
                   if (earnedProgressPoints > 0) ...[
                     const SizedBox(height: 6),
                     Text('مكافآت المراحل المستلمة: $earnedProgressPoints نقطة',
