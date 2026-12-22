@@ -1288,10 +1288,18 @@ class _HomePageState extends State<HomePage> {
             SizedBox(height: 8), Text('لا توجد معاملات بعد')])))
     else
       ...entries.map((e) => Card(color: Colors.white, elevation: 0,
-        child: ListTile(leading: const Icon(Icons.add_circle, color: Colors.green),
+        child: ListTile(
+          leading: Icon(
+            e.amount < 0 ? Icons.remove_circle_outline_rounded : Icons.add_circle_outline_rounded,
+            color: e.amount < 0 ? Colors.red : Colors.green,
+          ),
           title: Text(e.label),
           subtitle: Text('${e.date.day}/${e.date.month}/${e.date.year}'),
-          trailing: Text('+ ${e.amount}')))),
+          trailing: Text(
+            '${e.amount > 0 ? '+' : ''}${e.amount}',
+            style: TextStyle(fontWeight: FontWeight.w900, color: e.amount < 0 ? Colors.red : Colors.green),
+          ),
+        ))),
     const SizedBox(height: 16), const PrototypeNote(),
   ]);
 
@@ -1555,7 +1563,21 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 4),
                 Row(children: [
                   Flexible(child: Text('@${profileData['username'] ?? 'user'}  •  ${profileData['public_id'] ?? '—'}',
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 12, fontWeight: FontWeight.w800))),
+                  IconButton(
+                    tooltip: 'نسخ المعرف العام',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    onPressed: () async {
+                      final publicId = profileData['public_id']?.toString() ?? '';
+                      if (publicId.isEmpty) return;
+                      await Clipboard.setData(ClipboardData(text: publicId));
+                      if (mounted) notice('تم نسخ المعرف العام.');
+                    },
+                    icon: const Icon(Icons.copy_rounded, color: Color(0xFFFFD98A), size: 15),
+                  ),
                   if (identityVerificationStatus == 'approved') ...[
                     const SizedBox(width: 5),
                     const Icon(Icons.verified_rounded, color: Color(0xFF75E0A1), size: 17),
