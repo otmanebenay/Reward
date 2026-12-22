@@ -594,17 +594,25 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _submitTask(String taskId) async {
-    if (taskSubmitting) return;
+  Future<bool> _submitTask(String taskId, {String? proofReference}) async {
+    if (taskSubmitting) return false;
     setState(() => taskSubmitting = true);
     try {
-      await Supabase.instance.client.rpc(
-        'submit_task_completion',
-        params: {'p_task_id': taskId},
-      );
+      if (proofReference == null) {
+        await Supabase.instance.client.rpc(
+          'submit_task_completion',
+          params: {'p_task_id': taskId},
+        );
+      } else {
+        await Supabase.instance.client.rpc(
+          'submit_task_completion_with_proof',
+          params: {'p_task_id': taskId, 'p_proof_reference': proofReference},
+        );
+      }
       await _loadTasks();
       await _loadWallet();
-      if (mounted) notice('تم تسجيل إنجاز المهمة والتحقق منه حسب نوعها.');
+      if (mounted) notice('تم إرسال إنجاز المهمة إلى التحقق.');
+      return true;
     } on PostgrestException catch (e) {
       if (mounted) {
         final message = e.message.toLowerCase();
@@ -612,15 +620,82 @@ class _HomePageState extends State<HomePage> {
           notice('لقد حصلت على مكافأة هذه المهمة بالفعل ضمن الفترة المسموحة.');
         } else if (message.contains('task_not_available') || e.code == 'P0002') {
           notice('هذه المهمة لم تعد متاحة.');
+        } else if (message.contains('task_proof_required') || message.contains('invalid_task_proof')) {
+          notice('تعذر التحقق من الإثبات. أعد إرفاقه وتأكد من صحته.');
         } else {
           notice('تعذر تسجيل المهمة. حاول مرة أخرى لاحقاً.');
         }
       }
+      return false;
     } catch (_) {
       if (mounted) notice('تعذر الاتصال بالخادم. لم تتم إضافة أي نقاط.');
+      return false;
     } finally {
       if (mounted) setState(() => taskSubmitting = false);
     }
+  }
+
+  Future<void> _submitManualTask(String taskId, Map<String, dynamic> config) async {
+    final method = config['proof_method']?.toString() ?? 'admin_review';
+    if (method == 'url') {
+      final controller = TextEditingController();
+      final formKey = GlobalKey<FormState>();
+      final value = await showDialog<String>(context: context,
+        builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+          title: const Text('إرفاق رابط الإثبات'),
+          content: Form(key: formKey, child: TextFormField(
+            controller: controller, keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'رابط يبدأ بـ https://'),
+            validator: (v) {
+              final uri = Uri.tryParse(v?.trim() ?? '');
+              return uri == null || uri.scheme != 'https' || uri.host.isEmpty
+                  ? 'أدخل رابطاً صحيحاً وآمناً يبدأ بـ https://' : null;
+            },
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(onPressed: () {
+              if (formKey.currentState?.validate() != true) return;
+              Navigator.pop(ctx, controller.text.trim());
+            }, child: const Text('إرسال الإثبات')),
+          ],
+        )));
+      controller.dispose();
+      if (value != null) await _submitTask(taskId, proofReference: value);
+      return;
+    }
+    if (method == 'image') {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) return;
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 88, maxWidth: 2000, maxHeight: 2000,
+      );
+      if (file == null) return;
+      final ext = _imageExtension(file);
+      if (ext.isEmpty) {
+        notice('الصيغ المسموحة للإثبات: JPG وPNG وWEBP.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 8 * 1024 * 1024) {
+        notice('حجم صورة الإثبات يجب ألا يتجاوز 8 ميغابايت.');
+        return;
+      }
+      final path = '${user.id}/${taskId}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      try {
+        await Supabase.instance.client.storage.from('task-proofs').uploadBinary(
+          path, bytes, fileOptions: FileOptions(contentType: _imageMime(ext)),
+        );
+        final submitted = await _submitTask(taskId, proofReference: path);
+        if (!submitted) {
+          try { await Supabase.instance.client.storage.from('task-proofs').remove([path]); } catch (_) {}
+        }
+      } catch (_) {
+        if (mounted) notice('تعذر رفع صورة الإثبات. حاول مرة أخرى.');
+      }
+      return;
+    }
+    await _submitTask(taskId);
   }
 
   Future<void> _checkRewardAdmin() async {
@@ -1060,6 +1135,7 @@ class _HomePageState extends State<HomePage> {
           final pending = status == 'pending';
           final approved = status == 'approved' && (!isDaily || completedToday);
           final canClaim = isDaily && !automaticProgress && !pending && !approved;
+          final canSubmitManual = conditionType == 'manual' && !pending && !approved;
           final statusText = automaticProgress
               ? (nextThreshold == null && progressValue >= fallbackThreshold
                   ? 'اكتملت مراحل التحدي' : 'التقدم يُحتسب تلقائياً')
@@ -1106,6 +1182,11 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 Text(task['description_ar']?.toString() ?? typeText,
                   style: const TextStyle(color: Color(0xFF5F6B7A), height: 1.45)),
+                if (conditionType == 'manual' && (config['proof_instructions']?.toString() ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(config['proof_instructions'].toString(),
+                    style: const TextStyle(color: Color(0xFF8A6826), fontSize: 12, height: 1.4)),
+                ],
                 if (automaticProgress) ...[
                   const SizedBox(height: 12),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -1156,6 +1237,13 @@ class _HomePageState extends State<HomePage> {
                     onPressed: null,
                     icon: Icon(Icons.auto_awesome_rounded),
                     label: Text('يتم احتساب التقدم والمكافأة تلقائياً'),
+                  )
+                else if (canSubmitManual)
+                  FilledButton.icon(
+                    onPressed: taskSubmitting ? null : () => _submitManualTask(taskId, config),
+                    icon: const Icon(Icons.upload_file_rounded),
+                    label: Text(config['proof_method'] == 'image' ? 'رفع صورة الإثبات' :
+                      config['proof_method'] == 'url' ? 'إرسال رابط الإثبات' : 'إرسال للمراجعة'),
                   )
                 else if (canClaim)
                   FilledButton.icon(
