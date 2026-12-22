@@ -3661,10 +3661,15 @@ class _RewardStorePageState extends State<RewardStorePage> {
   bool loading = false;
   String? error;
   String selectedCategory = 'all';
+  bool storeEnabled = true;
+  Set<String> enabledCategories = {'mobile_topup','game_topup','gift_card','voucher','subscription','other'};
   Timer? _refreshTimer;
 
-  List<Map<String, dynamic>> get visibleRewards => selectedCategory == 'all'
-      ? rewards : rewards.where((r) => (r['category']?.toString() ?? 'other') == selectedCategory).toList();
+  List<Map<String, dynamic>> get visibleRewards => rewards.where((r) {
+    final category = r['category']?.toString() ?? 'other';
+    return enabledCategories.contains(category) &&
+        (selectedCategory == 'all' || category == selectedCategory);
+  }).toList();
 
   String categoryLabel(String key) {
     switch (key) {
@@ -3693,13 +3698,24 @@ class _RewardStorePageState extends State<RewardStorePage> {
     try {
       final client = Supabase.instance.client;
       final results = await Future.wait([
-        client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity,image_url,category,delivery_mode').eq('is_active', true).order('points_cost'),
+        client.from('reward_catalog').select('id,title_ar,description_ar,points_cost,stock_quantity,image_url,category,delivery_mode,product_kind').eq('is_active', true).order('points_cost'),
         client.from('reward_redemptions').select('id,reward_id,points_spent,status,admin_note,created_at,reward_catalog(title_ar)').order('created_at', ascending: false).limit(30),
+        client.from('reward_store_settings').select('store_enabled').eq('id', 1).maybeSingle(),
+        client.from('reward_store_categories').select('category_key,is_enabled'),
       ]);
       if (!mounted) return;
+      final settings = results[2] as Map<String, dynamic>?;
+      final categoryRows = (results[3] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+      final enabled = categoryRows.where((r) => r['is_enabled'] == true)
+          .map((r) => r['category_key'].toString()).toSet();
       setState(() {
         rewards = (results[0] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
         redemptions = (results[1] as List).map((r) => Map<String, dynamic>.from(r as Map)).toList();
+        storeEnabled = settings?['store_enabled'] != false;
+        enabledCategories = enabled.isEmpty ? <String>{} : enabled;
+        if (selectedCategory != 'all' && !enabledCategories.contains(selectedCategory)) {
+          selectedCategory = 'all';
+        }
       });
     } catch (_) {
       if (mounted) setState(() => error = 'تعذر تحميل المتجر. تحقق من اتصال الإنترنت وحاول مجدداً.');
@@ -3726,6 +3742,10 @@ class _RewardStorePageState extends State<RewardStorePage> {
   }
 
   Future<void> redeem(Map<String, dynamic> reward) async {
+    if (!storeEnabled || !enabledCategories.contains(reward['category']?.toString() ?? 'other')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('المتجر أو هذه الفئة غير متاحة حالياً.')));
+      return;
+    }
     final cost = (reward['points_cost'] as num).toInt();
     final confirmed = await showDialog<bool>(context: context,
       builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
@@ -3777,7 +3797,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
           const SizedBox(height: 20),
           const Text('المكافآت المتاحة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
-          if (rewards.isNotEmpty)
+          if (storeEnabled && rewards.isNotEmpty && enabledCategories.isNotEmpty)
             SizedBox(height: 42, child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -3796,7 +3816,16 @@ class _RewardStorePageState extends State<RewardStorePage> {
               ],
             )),
           const SizedBox(height: 8),
-          if (loading && rewards.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+          if (!storeEnabled)
+            Card(color: const Color(0xFFFFF6E8), elevation: 0, child: Padding(
+              padding: const EdgeInsets.all(18), child: Row(children: [
+                const Icon(Icons.pause_circle_outline_rounded, color: Color(0xFF9A6B18), size: 28),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('المتجر متوقف مؤقتاً. يمكنك متابعة طلبات الاستبدال السابقة من الأسفل.',
+                  style: TextStyle(fontWeight: FontWeight.w700))),
+              ]),
+            ))
+          else if (loading && rewards.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
           else if (error != null && rewards.isEmpty) Text(error!, textAlign: TextAlign.center)
           else if (rewards.isEmpty || visibleRewards.isEmpty) Card(color: Colors.white, elevation: 0, child: Padding(
             padding: const EdgeInsets.all(22), child: Column(children: [
