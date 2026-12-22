@@ -3316,7 +3316,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
 
   String statusLabel(String s) {
     switch (s) {
-      case 'pending': return 'قيد المراجعة';
+      case 'pending': return 'قيد المراجعة — النقاط محجوزة';
       case 'approved': return 'تمت الموافقة';
       case 'rejected': return 'مرفوض — أُعيدت النقاط';
       case 'fulfilled': return 'تم تسليم المكافأة';
@@ -3338,7 +3338,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
     final confirmed = await showDialog<bool>(context: context,
       builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
         title: const Text('تأكيد الاستبدال'),
-        content: Text('هل تريد استبدال ' + cost.toString() + ' نقطة بمكافأة «' + reward['title_ar'].toString() + '»؟ سيتم خصم النقاط عند إرسال الطلب، وتُعاد إليك إذا رفضته الإدارة.'),
+        content: Text('هل تريد طلب استبدال ' + cost.toString() + ' نقطة بمكافأة «' + reward['title_ar'].toString() + '»؟ ستُحجز النقاط مؤقتاً، ولا يُعتمد الخصم النهائي إلا بعد موافقة الإدارة، وتُعاد النقاط المتاحة إذا رُفض الطلب.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد الاستبدال')),
@@ -3371,7 +3371,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
         children: [
           Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF082B52), Color(0xFF168BFF)],
+            gradient: const LinearGradient(colors: [Color(0xFF101B2D), Color(0xFFC6A45A)],
               begin: Alignment.topRight, end: Alignment.bottomLeft),
             borderRadius: BorderRadius.circular(20)),
             child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
