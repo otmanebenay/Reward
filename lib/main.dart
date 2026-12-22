@@ -79,6 +79,7 @@ class _HomePageState extends State<HomePage> {
   bool profileLoaded = false;
   String? identityVerificationStatus;
   String? identityReviewReason;
+  Map<String, Map<String, dynamic>> activeRestrictions = {};
   Map<String, dynamic> profileData = {};
   List<Map<String, dynamic>> myReferrals = [];
   bool referralsLoading = false;
@@ -113,6 +114,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadWallet();
     _loadProfile();
+    _loadRestrictions();
     _loadReferralStats();
     _loadTasks();
     _loadOfferProviderVisibility();
@@ -139,6 +141,7 @@ class _HomePageState extends State<HomePage> {
         if (data.session != null) {
           await _loadWallet();
           await _loadProfile();
+          await _loadRestrictions();
           await _loadReferralStats();
           await _loadTasks();
           await _loadUnreadNotificationCount();
@@ -151,6 +154,7 @@ class _HomePageState extends State<HomePage> {
             reservedPoints = 0;
             entries.clear();
             profileData.clear();
+            activeRestrictions.clear();
             profileLoaded = false;
             myReferrals.clear();
             availableTasks.clear();
@@ -376,6 +380,90 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => profileMediaBusy = false);
     }
   }
+
+  Future<void> _loadRestrictions() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => activeRestrictions.clear());
+      return;
+    }
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final rows = await Supabase.instance.client
+          .from('user_service_restrictions')
+          .select('id,service_key,reason,starts_at,ends_at')
+          .eq('user_id', user.id)
+          .isFilter('revoked_at', null)
+          .lte('starts_at', now)
+          .or('ends_at.is.null,ends_at.gt.$now');
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      final next = <String, Map<String, dynamic>>{};
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        next[row['service_key'].toString()] = row;
+      }
+      setState(() => activeRestrictions = next);
+    } catch (_) {
+      // Keep the last known restriction state if a refresh temporarily fails.
+    }
+  }
+
+  bool _isRestricted(String service) =>
+      activeRestrictions.containsKey('app') || activeRestrictions.containsKey(service);
+
+  String _restrictionReason(String service) {
+    final row = activeRestrictions[service] ?? activeRestrictions['app'];
+    final reason = row?['reason']?.toString().trim() ?? '';
+    return reason.isEmpty ? 'تم تقييد هذه الخدمة مؤقتاً من الإدارة.' : reason;
+  }
+
+  String _restrictionLabel(String service) {
+    switch (service) {
+      case 'app': return 'التطبيق بالكامل';
+      case 'tasks': return 'المهام والتحديات';
+      case 'offers': return 'العروض';
+      case 'referrals': return 'الإحالات';
+      case 'store': return 'المتجر';
+      case 'topups': return 'تعبئة الرصيد';
+      case 'support': return 'الدعم';
+      default: return service;
+    }
+  }
+
+  Widget _restrictionCard(String service) => Card(
+    color: const Color(0xFFFFF5F2),
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: Color(0xFFF2C7BC))),
+    child: ListTile(
+      leading: const Icon(Icons.lock_outline_rounded, color: Color(0xFFB54735)),
+      title: Text('خدمة ${_restrictionLabel(service)} مقيّدة',
+        style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF9E3829))),
+      subtitle: Text(_restrictionReason(service)),
+    ),
+  );
+
+  Widget restrictedAppScreen() => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('حالة الحساب')),
+      body: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.lock_person_rounded, size: 64, color: Color(0xFFB54735)),
+          const SizedBox(height: 16),
+          const Text('تم تقييد الوصول إلى التطبيق',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          Text(_restrictionReason('app'), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          if (!_isRestricted('support'))
+            FilledButton.icon(onPressed: _openSupportCenter,
+              icon: const Icon(Icons.support_agent_rounded), label: const Text('التواصل مع الدعم')),
+          TextButton(onPressed: signOut, child: const Text('تسجيل الخروج')),
+        ]),
+      )),
+    ),
+  );
 
   Future<void> _refreshAccount() async {
     await Future.wait([
