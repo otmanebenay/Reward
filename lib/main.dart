@@ -564,6 +564,7 @@ class _HomePageState extends State<HomePage> {
           .eq('user_id', user.id)
           .order('completed_at', ascending: false);
       final progressRows = await client.rpc('get_my_task_progress');
+      await _loadWallet();
       final progressById = <String, Map<String, dynamic>>{};
       for (final raw in progressRows as List) {
         final row = Map<String, dynamic>.from(raw as Map);
