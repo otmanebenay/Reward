@@ -734,8 +734,8 @@ class _HomePageState extends State<HomePage> {
     Row(children: [
       Expanded(child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => setState(() => tab = 1),
-        child: taskCard(Icons.play_circle_fill, 'عروض متنوعة', 'اكتشف فرص الربح المتاحة'),
+        onTap: (offerProviderVisibility['cpalead'] ?? true) ? _openCpaLead : null,
+        child: taskCard(Icons.play_circle_fill, 'المهام', 'افتح عروض CPAlead واربح النقاط مباشرة'),
       )),
       const SizedBox(width: 12),
       Expanded(child: InkWell(
