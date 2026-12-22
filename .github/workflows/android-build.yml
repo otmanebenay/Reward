@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: reward-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -89,6 +93,8 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
+      - name: Analyze Flutter code
+        run: flutter analyze --no-fatal-infos
       - name: Build APK
         run: flutter build apk --release
       - name: Publish direct APK download
