@@ -3806,7 +3806,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
                   selected: selectedCategory == 'all',
                   onSelected: (_) => setState(() => selectedCategory = 'all'),
                 ),
-                ...rewards.map((r) => r['category']?.toString() ?? 'other').toSet().map((category) =>
+                ...enabledCategories.map((category) =>
                   Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(
                     label: Text(categoryLabel(category)),
                     selected: selectedCategory == category,
