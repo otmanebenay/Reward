@@ -1233,7 +1233,7 @@ class _HomePageState extends State<HomePage> {
                   ])),
                 const SizedBox(height: 12),
                 if (automaticProgress)
-                  const OutlinedButton.icon(
+                  OutlinedButton.icon(
                     onPressed: null,
                     icon: Icon(Icons.auto_awesome_rounded),
                     label: Text('يتم احتساب التقدم والمكافأة تلقائياً'),
@@ -3799,13 +3799,13 @@ class _RewardStorePageState extends State<RewardStorePage> {
           if (loading && rewards.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
           else if (error != null && rewards.isEmpty) Text(error!, textAlign: TextAlign.center)
           else if (rewards.isEmpty || visibleRewards.isEmpty) Card(color: Colors.white, elevation: 0, child: Padding(
-            padding: const EdgeInsets.all(22), child: Column(children: const [
-              Icon(Icons.card_giftcard_outlined, size: 42, color: brandBlue),
-              SizedBox(height: 10),
+            padding: const EdgeInsets.all(22), child: Column(children: [
+              const Icon(Icons.card_giftcard_outlined, size: 42, color: brandBlue),
+              const SizedBox(height: 10),
               Text(selectedCategory == 'all' ? 'لا توجد مكافآت منشورة حالياً' : 'لا توجد مكافآت في هذه الفئة حالياً.',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-              SizedBox(height: 5),
-              Text('ستظهر المكافآت هنا عندما يضيفها فريق Reward.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              const Text('ستظهر المكافآت هنا عندما يضيفها فريق Reward.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
             ]),
           ))
           else ...visibleRewards.map((r) {
