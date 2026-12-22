@@ -510,10 +510,27 @@ class _HomePageState extends State<HomePage> {
       notice('سجّل الدخول أولاً لعرض المهام المتاحة.');
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => const OfferwallOffersPage(),
-    ));
-    await _loadWallet();
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'offerwall-gg-link',
+        method: HttpMethod.post,
+      );
+      final data = response.data;
+      final rawUrl = data is Map ? data['url']?.toString() ?? '' : '';
+      final uri = Uri.tryParse(rawUrl);
+      if (response.status != 200 || uri == null ||
+          uri.scheme != 'https' || uri.host != 'offerwall.gg') {
+        throw Exception('invalid_offerwall_link');
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => OfferwallWebViewPage(uri: uri),
+      ));
+      await _loadWallet();
+    } on FunctionException {
+      if (mounted) notice('تعذر فتح Offerwall.GG حالياً. حاول لاحقاً.');
+    } catch (_) {
+      if (mounted) notice('تعذر فتح Offerwall.GG حالياً. حاول لاحقاً.');
+    }
   }
 
   Future<void> _openTplayad() async {
