@@ -1089,7 +1089,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(password: password),
       );
-      await Supabase.instance.client.auth.signOut();
+      await _signOutWithEvent();
       if (!mounted) return;
       setState(() {
         isPasswordRecovery = false;
@@ -1134,7 +1134,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> signOut() async {
     try {
-      await Supabase.instance.client.auth.signOut();
+      await _signOutWithEvent();
       if (mounted) {
         setState(() { accountSecurity = {}; });
         notice('تم تسجيل الخروج');
