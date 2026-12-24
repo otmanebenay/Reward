@@ -325,7 +325,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _inviteFriends() async {
-    if (profileLoading) return;
+    if (profileLoading || !await _canUseService('referrals')) return;
     var code = profileData['referral_code']?.toString().trim() ?? '';
     if (code.isEmpty) {
       await _loadProfile();
@@ -1182,7 +1182,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 8),
           accountTile(Icons.edit_note_rounded, 'تحديث البيانات', 'تعديل الاسم ومعلوماتك الشخصية', _editProfile),
           accountTile(Icons.settings_outlined, 'الإعدادات', 'كلمة المرور وإدارة الجلسة', _showAccountSettings),
-          accountTile(Icons.support_agent_outlined, 'مركز الدعم', 'إرسال طلب أو متابعة تذاكرك مع فريق الدعم', _openSupportCenter),
+          accountTile(Icons.support_agent_outlined, 'مركز الدعم', 'إرسال طلب أو متابعة تذاكرك مع فريق الدعم', () => _openSupportCenter()),
           const SizedBox(height: 18),
           const Text('الإحالة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
