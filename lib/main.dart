@@ -73,6 +73,8 @@ class _HomePageState extends State<HomePage> {
   bool profileSaving = false;
   bool profileLoaded = false;
   Map<String, dynamic> profileData = {};
+  Map<String, dynamic> accountSecurity = {};
+  bool accountSecurityLoading = false;
   List<Map<String, dynamic>> myReferrals = [];
   bool referralsLoading = false;
   bool referralLoadFailed = false;
@@ -101,6 +103,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _loadWallet();
     _loadProfile();
+    _loadAccountSecurity();
     _loadReferralStats();
     _loadTasks();
     _checkRewardAdmin();
@@ -120,6 +123,7 @@ class _HomePageState extends State<HomePage> {
         if (data.session != null) {
           await _loadWallet();
           await _loadProfile();
+          await _loadAccountSecurity();
           await _loadReferralStats();
           await _loadTasks();
           await _checkRewardAdmin();
@@ -129,6 +133,7 @@ class _HomePageState extends State<HomePage> {
             reservedPoints = 0;
             entries.clear();
             profileData.clear();
+            accountSecurity.clear();
             profileLoaded = false;
             myReferrals.clear();
             availableTasks.clear();
@@ -217,6 +222,98 @@ class _HomePageState extends State<HomePage> {
     } finally {
       if (mounted) setState(() => profileLoading = false);
     }
+  }
+
+
+  Future<void> _loadAccountSecurity() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => accountSecurity = {});
+      return;
+    }
+    if (mounted) setState(() => accountSecurityLoading = true);
+    try {
+      final result = await Supabase.instance.client.rpc('get_my_account_security_status');
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
+      setState(() => accountSecurity = result is Map
+          ? Map<String, dynamic>.from(result)
+          : <String, dynamic>{'account_status': 'active'});
+    } catch (_) {
+      if (mounted) notice('تعذر تحميل حالة أمان الحساب.');
+    } finally {
+      if (mounted) setState(() => accountSecurityLoading = false);
+    }
+  }
+
+  bool get _isAccountBlocked => accountSecurity['account_status'] == 'blocked';
+
+  Future<bool> _canUseService(String serviceKey) async {
+    try {
+      final allowed = await Supabase.instance.client.rpc(
+        'user_can_access_services',
+        params: {'p_service_keys': [serviceKey]},
+      );
+      if (allowed == true) return true;
+      if (mounted) notice('هذه الخدمة مقيّدة على حسابك حالياً. يمكنك التواصل مع الدعم للمراجعة.');
+      return false;
+    } on PostgrestException catch (e) {
+      if (mounted) notice('تعذر التحقق من صلاحية الخدمة: ' + e.message);
+      return false;
+    } catch (_) {
+      if (mounted) notice('تعذر التحقق من صلاحية الخدمة. حاول مجدداً.');
+      return false;
+    }
+  }
+
+  String _blockExpiryLabel() {
+    final raw = accountSecurity['blocked_until']?.toString();
+    if (raw == null || raw.isEmpty) return 'الحظر دائم حتى مراجعته من الإدارة';
+    final until = DateTime.tryParse(raw)?.toLocal();
+    if (until == null) return 'حظر مؤقت';
+    return 'ينتهي الحظر في ' + until.toString().split('.').first;
+  }
+
+  Widget _securityBanner() => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF3E0),
+      border: Border.all(color: const Color(0xFFE59B36)),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(children: [
+      const Icon(Icons.gpp_bad_outlined, color: Color(0xFFB45309), size: 28),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('تم حظر استخدام حسابك', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF7C2D12))),
+        const SizedBox(height: 3),
+        Text('السبب: ' + (accountSecurity['block_reason']?.toString().trim().isNotEmpty == true
+          ? accountSecurity['block_reason'].toString() : 'راجع مركز الدعم للمزيد من التفاصيل'),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF7C2D12))),
+        const SizedBox(height: 2),
+        Text(_blockExpiryLabel(), style: const TextStyle(fontSize: 11, color: Color(0xFF92400E))),
+      ])),
+      const SizedBox(width: 8),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB45309), foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9)),
+        onPressed: () => _openSupportCenter(appeal: true),
+        child: const Text('تقديم طعن'),
+      ),
+    ]),
+  );
+
+  Future<void> _openSupportCenter({bool appeal = false}) async {
+    final reason = accountSecurity['block_reason']?.toString() ?? '';
+    final until = accountSecurity['blocked_until']?.toString();
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SupportCenterPage(
+        initialAppeal: appeal,
+        banReason: reason,
+        blockedUntil: until,
+      ),
+    ));
   }
 
   Future<void> _refreshAccount() async {
@@ -427,7 +524,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _submitTask(String taskId) async {
-    if (taskSubmitting) return;
+    if (taskSubmitting || !await _canUseService('tasks')) return;
     setState(() => taskSubmitting = true);
     try {
       await Supabase.instance.client.rpc(
@@ -463,6 +560,7 @@ class _HomePageState extends State<HomePage> {
     } catch (_) { if (mounted) setState(() => isRewardAdmin = false); }
   }
   Future<void> _openOfferwall() async {
+    if (!await _canUseService('offerwall')) return;
     try {
       final response = await Supabase.instance.client.functions.invoke('offerwall-gg-link');
       final data = response.data;
@@ -494,6 +592,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openTplayad() async {
+    if (!await _canUseService('tplayad')) return;
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
       notice('يرجى تسجيل الدخول أولاً لفتح عروض TPlayAd.');
@@ -515,6 +614,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openTopUp() async {
+    if (!await _canUseService('store:mobile_topup')) return;
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopUpPage()));
     await _loadWallet();
   }
@@ -569,7 +669,10 @@ class _HomePageState extends State<HomePage> {
           actions: [IconButton(onPressed: () => notice('لا توجد إشعارات جديدة'),
             icon: const Icon(Icons.notifications_none_rounded))],
         ),
-        body: SafeArea(child: IndexedStack(index: tab, children: pages)),
+        body: SafeArea(child: Column(children: [
+          if (_isAccountBlocked) _securityBanner(),
+          Expanded(child: IndexedStack(index: tab, children: pages)),
+        ])),
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
           onDestinationSelected: (i) => setState(() => tab = i),
@@ -972,7 +1075,7 @@ class _HomePageState extends State<HomePage> {
     try {
       await Supabase.instance.client.auth.signOut();
       if (mounted) {
-        setState(() {});
+        setState(() { accountSecurity = {}; });
         notice('تم تسجيل الخروج');
       }
     } catch (_) {
@@ -1079,6 +1182,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 8),
           accountTile(Icons.edit_note_rounded, 'تحديث البيانات', 'تعديل الاسم ومعلوماتك الشخصية', _editProfile),
           accountTile(Icons.settings_outlined, 'الإعدادات', 'كلمة المرور وإدارة الجلسة', _showAccountSettings),
+          accountTile(Icons.support_agent_outlined, 'مركز الدعم', 'إرسال طلب أو متابعة تذاكرك مع فريق الدعم', _openSupportCenter),
           const SizedBox(height: 18),
           const Text('الإحالة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -1619,6 +1723,285 @@ class _HomePageState extends State<HomePage> {
 }
 
 
+
+
+class SupportCenterPage extends StatefulWidget {
+  const SupportCenterPage({
+    super.key,
+    this.initialAppeal = false,
+    this.banReason = '',
+    this.blockedUntil,
+  });
+  final bool initialAppeal;
+  final String banReason;
+  final String? blockedUntil;
+
+  @override
+  State<SupportCenterPage> createState() => _SupportCenterPageState();
+}
+
+class _SupportCenterPageState extends State<SupportCenterPage> {
+  final subject = TextEditingController();
+  final message = TextEditingController();
+  List<Map<String, dynamic>> tickets = [];
+  bool loading = false;
+  bool sending = false;
+  bool showForm = false;
+  bool existingAppeal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    showForm = widget.initialAppeal;
+    if (widget.initialAppeal) {
+      subject.text = 'طعن في حظر الحساب';
+      final until = widget.blockedUntil == null
+          ? 'دائم حتى رفعه من الإدارة'
+          : (DateTime.tryParse(widget.blockedUntil!)?.toLocal().toString().split('.').first ?? widget.blockedUntil!);
+      message.text = 'أرغب في تقديم طعن على حظر حسابي.\n'
+          'سبب الحظر المسجل: ' + (widget.banReason.isEmpty ? 'غير محدد' : widget.banReason) +
+          '\nمدة الحظر: ' + until + '\n\nتفاصيل الطعن: ';
+    }
+    _loadTickets();
+  }
+
+  @override
+  void dispose() {
+    subject.dispose();
+    message.dispose();
+    super.dispose();
+  }
+
+  void _notice(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _loadTickets() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    setState(() => loading = true);
+    try {
+      final rows = await Supabase.instance.client.from('support_tickets')
+        .select('id,subject,message,status,created_at,updated_at')
+        .eq('user_id', user.id)
+        .order('created_at', ascending: false)
+        .limit(50);
+      if (!mounted) return;
+      tickets = rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      existingAppeal = tickets.any((ticket) =>
+        ticket['subject'] == 'طعن في حظر الحساب' && ticket['status'] != 'closed');
+      if (widget.initialAppeal && existingAppeal) showForm = false;
+      setState(() {});
+    } catch (e) {
+      _notice('تعذر تحميل تذاكر الدعم: ' + e.toString());
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _createTicket() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || sending) return;
+    final title = subject.text.trim();
+    final body = message.text.trim();
+    if (title.length < 3 || body.length < 5) {
+      _notice('أدخل عنواناً ورسالة واضحة للدعم.');
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      if (title == 'طعن في حظر الحساب') {
+        final duplicate = await Supabase.instance.client.from('support_tickets')
+          .select('id').eq('user_id', user.id)
+          .eq('subject', 'طعن في حظر الحساب').neq('status', 'closed')
+          .limit(1);
+        if (duplicate.isNotEmpty) {
+          existingAppeal = true;
+          showForm = false;
+          await _loadTickets();
+          _notice('لديك طعن مفتوح بالفعل. يمكنك متابعة التذكرة الموجودة.');
+          return;
+        }
+      }
+      await Supabase.instance.client.from('support_tickets').insert({
+        'user_id': user.id,
+        'subject': title,
+        'message': body,
+        'status': 'open',
+      });
+      subject.clear();
+      message.clear();
+      showForm = false;
+      await _loadTickets();
+      _notice(title == 'طعن في حظر الحساب'
+        ? 'تم إرسال الطعن إلى مركز الدعم بنجاح.'
+        : 'تم إرسال طلبك إلى مركز الدعم.');
+    } on PostgrestException catch (e) {
+      _notice('تعذر إرسال الطلب: ' + e.message);
+    } catch (_) {
+      _notice('تعذر إرسال الطلب. حاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  String _statusLabel(String? value) {
+    switch (value) {
+      case 'open': return 'مفتوحة';
+      case 'in_progress': return 'قيد المعالجة';
+      case 'answered': return 'تم الرد';
+      case 'closed': return 'مغلقة';
+      default: return value ?? '—';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('مركز الدعم')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (widget.initialAppeal && existingAppeal)
+          Card(color: const Color(0xFFFFF3E0), child: const Padding(
+            padding: EdgeInsets.all(14),
+            child: Text('لديك طعن مفتوح بالفعل. افتح التذكرة من القائمة لمتابعة الردود.'),
+          )),
+        if (showForm) Card(
+          color: Colors.white,
+          child: Padding(padding: const EdgeInsets.all(16), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.initialAppeal ? 'تقديم طعن على حظر الحساب' : 'إرسال طلب جديد',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 12),
+              TextField(controller: subject, readOnly: widget.initialAppeal,
+                decoration: const InputDecoration(labelText: 'عنوان الطلب', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: message, minLines: 5, maxLines: 8,
+                decoration: const InputDecoration(labelText: 'اكتب رسالتك للدعم', alignLabelWithHint: true,
+                  border: OutlineInputBorder())),
+              const SizedBox(height: 12),
+              FilledButton.icon(onPressed: sending ? null : _createTicket,
+                icon: sending ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+                  : const Icon(Icons.send_rounded),
+                label: Text(widget.initialAppeal ? 'إرسال الطعن' : 'إرسال الطلب')),
+            ],
+          )),
+        ),
+        if (!widget.initialAppeal && !showForm)
+          Align(alignment: Alignment.centerRight, child: FilledButton.icon(
+            onPressed: () => setState(() => showForm = true),
+            icon: const Icon(Icons.add), label: const Text('طلب دعم جديد'))),
+        const SizedBox(height: 12),
+        const Text('طلباتي السابقة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        if (loading) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator())),
+        if (!loading && tickets.isEmpty)
+          const Card(child: Padding(padding: EdgeInsets.all(20), child: Text('لا توجد تذاكر دعم بعد.'))),
+        ...tickets.map((ticket) => Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: Icon(ticket['subject'] == 'طعن في حظر الحساب' ? Icons.gpp_bad_outlined : Icons.support_agent,
+              color: brandBlue),
+            title: Text(ticket['subject']?.toString() ?? 'طلب دعم'),
+            subtitle: Text(_statusLabel(ticket['status']?.toString()) + ' • ' +
+              (DateTime.tryParse(ticket['created_at']?.toString() ?? '')?.toLocal().toString().split('.').first ?? '')),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => SupportTicketDetailPage(ticket: ticket))),
+          ),
+        )),
+      ]),
+    ),
+  );
+}
+
+class SupportTicketDetailPage extends StatefulWidget {
+  const SupportTicketDetailPage({super.key, required this.ticket});
+  final Map<String, dynamic> ticket;
+  @override
+  State<SupportTicketDetailPage> createState() => _SupportTicketDetailPageState();
+}
+
+class _SupportTicketDetailPageState extends State<SupportTicketDetailPage> {
+  final reply = TextEditingController();
+  List<Map<String, dynamic>> messages = [];
+  bool loading = false;
+  bool sending = false;
+
+  @override
+  void initState() { super.initState(); _loadMessages(); }
+  @override
+  void dispose() { reply.dispose(); super.dispose(); }
+
+  Future<void> _loadMessages() async {
+    setState(() => loading = true);
+    try {
+      final rows = await Supabase.instance.client.from('support_messages')
+        .select('id,sender_id,sender_role,body,created_at')
+        .eq('ticket_id', widget.ticket['id']).order('created_at');
+      if (mounted) setState(() => messages = rows.map((r) => Map<String,dynamic>.from(r as Map)).toList());
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تحميل المحادثة: ' + e.toString())));
+    } finally { if (mounted) setState(() => loading = false); }
+  }
+
+  Future<void> _sendReply() async {
+    final text = reply.text.trim();
+    if (text.length < 2 || sending || widget.ticket['status'] == 'closed') return;
+    setState(() => sending = true);
+    try {
+      await Supabase.instance.client.rpc('user_reply_support_ticket', params: {
+        'p_ticket_id': widget.ticket['id'], 'p_reply': text,
+      });
+      reply.clear();
+      await _loadMessages();
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إرسال الرد.')));
+    } finally { if (mounted) setState(() => sending = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: Text(widget.ticket['subject']?.toString() ?? 'تذكرة الدعم')),
+      body: Column(children: [
+        Expanded(child: loading ? const Center(child: CircularProgressIndicator())
+          : ListView(padding: const EdgeInsets.all(14), children: messages.map((m) {
+            final isUser = m['sender_role'] == 'user';
+            return Align(alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 340),
+                margin: const EdgeInsets.symmetric(vertical: 5),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isUser ? const Color(0xFFE7F2FF) : const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(12)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(isUser ? 'أنت' : 'الدعم', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                  const SizedBox(height: 5),
+                  Text(m['body']?.toString() ?? ''),
+                  const SizedBox(height: 4),
+                  Text(DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal().toString().split('.').first ?? '',
+                    style: const TextStyle(fontSize: 10, color: Colors.black54)),
+                ]),
+              ));
+          }).toList())),
+        if (widget.ticket['status'] != 'closed')
+          SafeArea(top: false, child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+            Expanded(child: TextField(controller: reply, minLines: 1, maxLines: 4,
+              decoration: const InputDecoration(hintText: 'اكتب ردك...', border: OutlineInputBorder()))),
+            const SizedBox(width: 8),
+            IconButton.filled(onPressed: sending ? null : _sendReply,
+              icon: sending ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+                : const Icon(Icons.send_rounded)),
+          ]))),
+      ]),
+    ),
+  );
+}
 
 class OfferwallWebViewPage extends StatefulWidget {
   const OfferwallWebViewPage({super.key, required this.uri});
