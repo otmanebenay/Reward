@@ -1195,9 +1195,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget tasks({required bool challengesOnly, required VoidCallback rebuild}) {
-    final visibleTasks = availableTasks.where((item) =>
-      ((item['task_type']?.toString() ?? '') == 'challenge') == challengesOnly
-    ).toList();
+    const regularTypes = {'daily', 'video', 'survey', 'offer'};
+    final visibleTasks = availableTasks.where((item) {
+      final type = item['task_type']?.toString() ?? '';
+      final isChallenge = !regularTypes.contains(type);
+      return isChallenge == challengesOnly;
+    }).toList();
     return Scaffold(
       appBar: AppBar(
         title: Text(challengesOnly ? 'التحديات' : 'المهمات'),
