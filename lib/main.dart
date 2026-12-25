@@ -3233,10 +3233,6 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           foregroundColor: Colors.white,
           elevation: 0,
           title: Text(pageTitle),
-          actions: [
-            IconButton(onPressed: loading ? null : load,
-              icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث'),
-          ],
         ),
         body: loading
             ? const Center(child: CircularProgressIndicator())
