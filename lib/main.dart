@@ -2560,7 +2560,7 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('عروض ومكافآت'),
+        title: const Text('إكمال المهمة'),
         leading: IconButton(
           tooltip: 'رجوع',
           icon: const Icon(Icons.arrow_back),
