@@ -1043,14 +1043,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
       const SizedBox(height: 10),
       Row(children: [
-        Expanded(child: _homeRedeemTile(
-          Icons.credit_card_rounded, 'بطاقات', false)),
+        _homeRedeemTile(
+          Icons.credit_card_rounded, 'بطاقات', false),
         const SizedBox(width: 8),
-        Expanded(child: _homeRedeemTile(
-          Icons.confirmation_number_outlined, 'قسائم', false)),
+        _homeRedeemTile(
+          Icons.confirmation_number_outlined, 'قسائم', false),
         const SizedBox(width: 8),
-        Expanded(child: _homeRedeemTile(
-          Icons.phone_android_rounded, 'تعبئة', true)),
+        _homeRedeemTile(
+          Icons.phone_android_rounded, 'تعبئة', true),
       ]),
       const SizedBox(height: 18),
     ]),
