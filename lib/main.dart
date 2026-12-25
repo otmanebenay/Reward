@@ -394,6 +394,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       )),
       const Text('يمكنك التواصل مع الدعم إذا كنت تعتقد أن هذا الإجراء غير صحيح.',
         style: TextStyle(fontSize: 11, color: Color(0xFF92400E))),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => _openSupportCenter(),
+          icon: const Icon(Icons.support_agent_rounded, size: 18),
+          label: const Text('التواصل مع الدعم'),
+        ),
+      ),
     ]),
   );
 
