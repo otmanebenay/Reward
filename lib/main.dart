@@ -886,7 +886,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       );
     }
-    final pages = [home(), surveys(), tasks(providerFilter: const {'cpalead', 'offerwall', 'tplayad'}), wallet(), account()];
+    final pages = [home(), wallet(), account()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -897,7 +897,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           actions: [
             IconButton(
               tooltip: 'حسابي',
-              onPressed: () => setState(() => tab = 4),
+              onPressed: () => setState(() => tab = 2),
               icon: const Icon(Icons.person_outline_rounded),
             ),
             IconButton(
@@ -935,8 +935,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onDestinationSelected: (i) => setState(() => tab = i),
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
-            NavigationDestination(icon: Icon(Icons.poll_outlined), label: 'استبيانات'),
-            NavigationDestination(icon: Icon(Icons.local_offer_outlined), label: 'عروض'),
             NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'المحفظة'),
             NavigationDestination(icon: Icon(Icons.person_outline), label: 'حسابي'),
           ],
@@ -984,61 +982,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ],
       ),
       const SizedBox(height: 22),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const Text('فرص اليوم',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
-        TextButton(
-          onPressed: () => setState(() => tab = 2),
-          child: const Text('عرض الكل'),
-        ),
-      ]),
+      const Text('فرص اليوم',
+        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 10),
       Row(children: [
         _homeActionTile(
           Icons.task_alt_rounded, 'المهمات', 'مهام ومكافآت',
-          () => setState(() => tab = 2)),
+          () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => tasks(challengesOnly: false),
+          ))),
         const SizedBox(width: 10),
         _homeActionTile(
           Icons.emoji_events_outlined, 'التحديات', 'أهداف ومراحل',
-          () => setState(() => tab = 2)),
+          () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => tasks(challengesOnly: true),
+          ))),
       ]),
-      const SizedBox(height: 12),
-      if (availableTasks.isEmpty)
-        Card(
-          color: Colors.white,
-          elevation: 0,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              const Icon(Icons.event_available_outlined, color: brandBlue, size: 28),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('ستظهر المهام المتاحة هنا عند تفعيلها من الإدارة.')),
-              IconButton(
-                tooltip: 'تحديث',
-                onPressed: tasksLoading ? null : _loadTasks,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ]),
-          ),
-        )
-      else
-        ...availableTasks.take(2).map((task) => Card(
-          color: Colors.white,
-          elevation: 0,
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Color(0xFFE7F0FF),
-              child: Icon(Icons.bolt_rounded, color: brandBlue),
-            ),
-            title: Text(task['title_ar']?.toString() ?? 'مهمة',
-              style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text(task['description_ar']?.toString() ?? 'مهمة متاحة'),
-            trailing: Text('+ ${task['reward_points'] ?? 0}',
-              style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w900)),
-            onTap: () => setState(() => tab = 2),
-          ),
-        )),
-      const SizedBox(height: 18),
+            const SizedBox(height: 18),
       const Text('استبدل مكافآتك',
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
       const SizedBox(height: 10),
@@ -1224,37 +1184,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Widget tasks({Set<String>? providerFilter}) => RefreshIndicator(
-    onRefresh: _loadTasks,
-    child: ListView(padding: const EdgeInsets.all(20), children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const Text('العروض والمهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-        IconButton(onPressed: tasksLoading ? null : _loadTasks,
-          icon: const Icon(Icons.refresh_rounded)),
-      ]),
-      const SizedBox(height: 8),
-      const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
-      const SizedBox(height: 14),
-      ..._providerCards(onlyKeys: providerFilter),
-
-      const SizedBox(height: 16),
-      if (tasksLoading && availableTasks.isEmpty)
+  Widget tasks({required bool challengesOnly}) {
+    final visibleTasks = availableTasks.where((item) =>
+      ((item['task_type']?.toString() ?? '') == 'challenge') == challengesOnly
+    ).toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(challengesOnly ? 'التحديات' : 'المهمات'),
+        actions: [
+          IconButton(onPressed: tasksLoading ? null : _loadTasks,
+            icon: const Icon(Icons.refresh_rounded)),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _loadTasks,
+        child: ListView(padding: const EdgeInsets.all(20), children: [
+          Text(challengesOnly
+            ? 'تابع تقدمك وأنجز مراحل التحدي.'
+            : 'أنجز المهمات المؤهلة لتحصل على النقاط بعد التحقق.'),
+          const SizedBox(height: 14),
+      if (tasksLoading && visibleTasks.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32),
           child: CircularProgressIndicator()))
-      else if (availableTasks.isEmpty)
+      else if (visibleTasks.isEmpty)
         const Card(color: Colors.white, elevation: 0,
           child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
             Icon(Icons.assignment_outlined, size: 42, color: brandBlue),
             SizedBox(height: 10),
-            Text('لا توجد مهام متاحة حالياً',
+            Text('${challengesOnly ? 'لا توجد تحديات متاحة حالياً' : 'لا توجد مهمات متاحة حالياً'}',
               style: TextStyle(fontWeight: FontWeight.w700)),
             SizedBox(height: 6),
-            Text('ستظهر المهام هنا عند تفعيلها.',
+            Text('${challengesOnly ? 'ستظهر التحديات هنا عند تفعيلها.' : 'ستظهر المهمات هنا عند تفعيلها.'}',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.black54)),
           ])))
       else
-        ...availableTasks.map((task) {
+        ...visibleTasks.map((task) {
           final taskId = task['id'].toString();
           final type = task['task_type']?.toString() ?? '';
           final completion = latestTaskCompletions[taskId];
@@ -1325,8 +1290,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           );
         }),
-    ]),
-  );
+        ]),
+      ),
+    );
+  }
 
   Widget wallet() => ListView(padding: const EdgeInsets.all(20), children: [
     const Text('المحفظة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
@@ -2154,46 +2121,68 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Text(label), Text('$value نقطة', style: TextStyle(fontWeight: FontWeight.w800, color: color)),
   ]);
 
-  Widget balanceCard() {
-    final madValue = (points / 100).toStringAsFixed(2);
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [Color(0xFF202D50), Color(0xFF35446D)],
-        ),
-        borderRadius: BorderRadius.circular(22),
+  Widget balanceCard() => Container(
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [Color(0xFF172747), Color(0xFF354B78)],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('رصيد النقاط', style: TextStyle(color: Color(0xFFD9E1F3))),
-        const SizedBox(height: 8),
-        Row(crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(child: Text('$points PTS',
-              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900))),
-            Text('$madValue MAD',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-          ],
-        ),
-        const SizedBox(height: 5),
-        Text('محجوز: $reservedPoints نقطة',
-          style: const TextStyle(color: Color(0xFFD9E1F3), fontSize: 12)),
-        const SizedBox(height: 10),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => setState(() => tab = 3),
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            child: const Text('عرض المحفظة ←'),
+      borderRadius: BorderRadius.circular(22),
+      boxShadow: [
+        BoxShadow(color: const Color(0xFF202D50).withOpacity(0.14),
+          blurRadius: 18, offset: const Offset(0, 8)),
+      ],
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.account_balance_wallet_rounded,
+          color: Color(0xFFD9E5FF), size: 20),
+        const SizedBox(width: 8),
+        const Expanded(child: Text('رصيدك الحالي',
+          style: TextStyle(color: Color(0xFFD9E5FF), fontWeight: FontWeight.w700))),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(20),
           ),
+          child: const Text('POINTS',
+            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
         ),
       ]),
-    );
-  }
+      const SizedBox(height: 12),
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Flexible(child: Text('$points',
+          style: const TextStyle(color: Colors.white, fontSize: 38,
+            height: 1, fontWeight: FontWeight.w900, letterSpacing: 0.3))),
+        const Padding(
+          padding: EdgeInsets.only(left: 8, bottom: 3),
+          child: Text('نقطة',
+            style: TextStyle(color: Color(0xFFD9E5FF), fontSize: 14, fontWeight: FontWeight.w700)),
+        ),
+      ]),
+      const SizedBox(height: 15),
+      Container(height: 1, color: Colors.white.withOpacity(0.16)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('النقاط المحجوزة',
+            style: TextStyle(color: Color(0xFFCAD6EF), fontSize: 11)),
+          const SizedBox(height: 3),
+          Text('$reservedPoints نقطة',
+            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+        ])),
+        TextButton.icon(
+          onPressed: () => setState(() => tab = 1),
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          icon: const Icon(Icons.arrow_back_rounded, size: 16),
+          label: const Text('المحفظة'),
+        ),
+      ]),
+    ]),
+  );
 
   Widget taskCard(IconData icon, String title, String subtitle) => Card(
     color: Colors.white, elevation: 0,
