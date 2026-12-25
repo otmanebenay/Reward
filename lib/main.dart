@@ -2564,7 +2564,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       final rows = await Supabase.instance.client
           .from('app_notifications')
           .select('id,user_id,title,body,created_at,read_at')
-          .or('user_id.is.null,user_id.eq.\${user.id}')
+          .or('user_id.is.null,user_id.eq.${user.id}')
           .order('created_at', ascending: false)
           .limit(100);
       final readRows = await Supabase.instance.client
@@ -2658,8 +2658,8 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       builder: (ctx) => AlertDialog(
         title: Text(readOnly ? 'تنظيف الإشعارات المقروءة' : 'تنظيف جميع الإشعارات'),
         content: Text(readOnly
-            ? 'سيتم إخفاء \${selected.length} إشعار مقروء من حسابك فقط.'
-            : 'سيتم إخفاء \${selected.length} إشعار من حسابك فقط، دون حذفها من سجلات الإدارة.'),
+            ? 'سيتم إخفاء ${selected.length} إشعار مقروء من حسابك فقط.'
+            : 'سيتم إخفاء ${selected.length} إشعار من حسابك فقط، دون حذفها من سجلات الإدارة.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تنظيف')),
@@ -2707,7 +2707,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                   child: Row(children: [
-                    Expanded(child: Text('\${notifications.length} إشعار • $unread غير مقروء',
+                    Expanded(child: Text('${notifications.length} إشعار • $unread غير مقروء',
                       style: const TextStyle(fontWeight: FontWeight.w700))),
                     PopupMenuButton<String>(
                       enabled: !busy && notifications.isNotEmpty,
@@ -2879,7 +2879,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                         itemBuilder: (context, index) {
                           final item = items[index];
                           final title = item['title']?.toString() ??
-                              (isCpx ? 'استبيان \${item['id'] ?? ''}' : 'عرض CPAlead');
+                              (isCpx ? 'استبيان ${item['id'] ?? ''}' : 'عرض CPAlead');
                           final description = item['description']?.toString() ??
                               item['long_description']?.toString() ?? '';
                           final reward = item['reward_points'] ?? item['payout'];
@@ -2893,8 +2893,8 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                                 if (description.isNotEmpty) Text(description, maxLines: 3, overflow: TextOverflow.ellipsis),
                                 const SizedBox(height: 5),
                                 Text(isCpx
-                                  ? 'المدة: \${duration ?? '—'} دقيقة • العائد: \${reward ?? '—'}'
-                                  : 'المكافأة: \${reward ?? '—'} نقطة',
+                                  ? 'المدة: ${duration ?? '—'} دقيقة • العائد: ${reward ?? '—'}'
+                                  : 'المكافأة: ${reward ?? '—'} نقطة',
                                   style: const TextStyle(fontWeight: FontWeight.w700, color: brandBlue)),
                               ]),
                               trailing: const Icon(Icons.open_in_new_rounded),
