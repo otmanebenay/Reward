@@ -52,6 +52,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int tab = 0;
   int points = 0;
+  int unreadNotificationCount = 0;
   int reservedPoints = 0;
   final entries = <Entry>[];
   final firstNameController = TextEditingController();
@@ -85,6 +86,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
   final Map<String, Map<String, dynamic>> latestTaskCompletions = {};
+  Map<String, bool> providerEnabled = {};
+  Map<String, String> providerTitles = {};
+  List<Map<String, dynamic>> activeServiceRestrictions = [];
 
   @override
   void dispose() {
@@ -111,6 +115,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _loadAccountSecurity();
     _loadReferralStats();
     _loadTasks();
+    _loadServiceConfiguration();
+    _loadNotificationCount();
     _checkRewardAdmin();
     authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
@@ -138,6 +144,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           await _loadAccountSecurity();
           await _loadReferralStats();
           await _loadTasks();
+          await _loadServiceConfiguration();
+          await _loadNotificationCount();
           await _checkRewardAdmin();
         } else {
           setState(() {
@@ -150,6 +158,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             myReferrals.clear();
             availableTasks.clear();
             latestTaskCompletions.clear();
+            activeServiceRestrictions.clear();
+            providerEnabled.clear();
+            providerTitles.clear();
           });
         }
       }
@@ -286,6 +297,102 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
 
+  Future<void> _loadServiceConfiguration() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    try {
+      final providerRows = await Supabase.instance.client
+          .from('offer_provider_settings')
+          .select('provider_key,title_ar,is_enabled');
+      final nextEnabled = <String, bool>{};
+      final nextTitles = <String, String>{};
+      for (final row in providerRows) {
+        final key = row['provider_key']?.toString() ?? '';
+        if (key.isEmpty) continue;
+        nextEnabled[key] = row['is_enabled'] == true;
+        nextTitles[key] = row['title_ar']?.toString() ?? key;
+      }
+      var restrictions = <Map<String, dynamic>>[];
+      if (user != null) {
+        final rows = await Supabase.instance.client
+            .from('user_service_restrictions')
+            .select('service_key,reason,starts_at,ends_at,revoked_at')
+            .eq('user_id', user.id);
+        final now = DateTime.now().toUtc();
+        restrictions = List<Map<String, dynamic>>.from(rows).where((row) {
+          if (row['revoked_at'] != null) return false;
+          final start = DateTime.tryParse(row['starts_at']?.toString() ?? '');
+          final end = DateTime.tryParse(row['ends_at']?.toString() ?? '');
+          return (start == null || !start.isAfter(now)) &&
+              (end == null || end.isAfter(now));
+        }).toList();
+      }
+      if (!mounted) return;
+      setState(() {
+        providerEnabled = nextEnabled;
+        providerTitles = nextTitles;
+        activeServiceRestrictions = restrictions;
+      });
+    } catch (_) {
+      // Keep the app usable; service checks still run server-side before actions.
+    }
+  }
+
+  String _serviceLabel(String key) {
+    const labels = <String, String>{
+      'app': 'استخدام التطبيق',
+      'tasks': 'المهام',
+      'surveys': 'الاستبيانات',
+      'offers': 'العروض',
+      'offerwall': 'Offerwall.GG',
+      'cpx_research': 'CPX Research',
+      'cpalead': 'CPAlead',
+      'tplayad': 'TPlayAd',
+      'referrals': 'الإحالات',
+      'store': 'المتجر',
+      'topups': 'تعبئة الرصيد',
+      'wallet': 'المحفظة',
+      'withdrawals': 'السحب',
+      'store:mobile_topup': 'تعبئة رصيد الهاتف',
+    };
+    return labels[key] ?? key;
+  }
+
+  Widget _serviceRestrictionsBanner() => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF7E6),
+      border: Border.all(color: const Color(0xFFE7B45A)),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Row(children: [
+        Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309)),
+        SizedBox(width: 8),
+        Expanded(child: Text('تنبيه: توجد خدمات مقيّدة على حسابك',
+          style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF7C2D12)))),
+      ]),
+      const SizedBox(height: 8),
+      ...activeServiceRestrictions.map((row) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('• ' + _serviceLabel(row['service_key']?.toString() ?? ''),
+            style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF7C2D12))),
+          if ((row['reason']?.toString() ?? '').trim().isNotEmpty)
+            Text(row['reason'].toString(),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF92400E))),
+          if (row['ends_at'] != null)
+            Text('ينتهي التقييد: ' +
+              ((DateTime.tryParse(row['ends_at'].toString())?.toLocal().toString().split('.').first) ?? '—'),
+              style: const TextStyle(fontSize: 11, color: Color(0xFF92400E))),
+        ]),
+      )),
+      const Text('يمكنك التواصل مع الدعم إذا كنت تعتقد أن هذا الإجراء غير صحيح.',
+        style: TextStyle(fontSize: 11, color: Color(0xFF92400E))),
+    ]),
+  );
+
   Future<void> _loadAccountSecurity() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
@@ -309,6 +416,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool get _isAccountBlocked => accountSecurity['account_status'] == 'blocked';
 
   Future<bool> _canUseService(String serviceKey) async {
+    final providerKey = const <String, String>{
+      'offerwall': 'offerwall',
+      'cpx_research': 'cpx_research',
+      'cpalead': 'cpalead',
+      'tplayad': 'tplayad',
+    }[serviceKey];
+    if (providerKey != null && providerEnabled[providerKey] != true) {
+      if (mounted) notice('هذه الخدمة متوقفة حالياً من الإدارة.');
+      return false;
+    }
     try {
       final allowed = await Supabase.instance.client.rpc(
         'user_can_access_services',
@@ -727,11 +844,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         appBar: AppBar(
           backgroundColor: background,
           title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
-          actions: [IconButton(onPressed: () => notice('لا توجد إشعارات جديدة'),
-            icon: const Icon(Icons.notifications_none_rounded))],
+          actions: [
+            IconButton(
+              tooltip: 'الإشعارات',
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const RewardNotificationsPage(),
+                ));
+                await _loadNotificationCount();
+              },
+              icon: Stack(clipBehavior: Clip.none, children: [
+                const Icon(Icons.notifications_none_rounded),
+                if (unreadNotificationCount > 0)
+                  Positioned(right: -5, top: -5,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                      constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                      child: Text(unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                    )),
+              ]),
+            ),
+          ],
         ),
         body: SafeArea(child: Column(children: [
           if (_isAccountBlocked) _securityBanner(),
+          if (activeServiceRestrictions.isNotEmpty) _serviceRestrictionsBanner(),
           Expanded(child: IndexedStack(index: tab, children: pages)),
         ])),
         bottomNavigationBar: NavigationBar(
@@ -794,6 +934,87 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     const SizedBox(height: 18), const PrototypeNote(),
   ]);
 
+  List<Widget> _providerCards() {
+    const descriptions = <String, String>{
+      'cpx_research': 'استبيانات مدفوعة تظهر حسب بلدك وملفك الشخصي.',
+      'cpalead': 'عروض CPAlead المتاحة لجهازك وبلدك.',
+      'offerwall': 'عروض ومكافآت Offerwall.GG.',
+      'tplayad': 'اكتشف عروض TPlayAd واكسب النقاط.',
+    };
+    const icons = <String, IconData>{
+      'cpx_research': Icons.poll_outlined,
+      'cpalead': Icons.local_offer_outlined,
+      'offerwall': Icons.card_giftcard_rounded,
+      'tplayad': Icons.monetization_on_rounded,
+    };
+    final keys = ['cpx_research', 'cpalead', 'offerwall', 'tplayad']
+        .where((key) => providerEnabled[key] == true).toList();
+    if (keys.isEmpty) {
+      return [
+        const Card(color: Colors.white, elevation: 0,
+          child: ListTile(
+            leading: Icon(Icons.info_outline, color: brandBlue),
+            title: Text('لا توجد شركات عروض مفعّلة حالياً'),
+            subtitle: Text('ستظهر الشركات هنا عندما تفعّلها الإدارة.'),
+          )),
+      ];
+    }
+    return keys.map((key) => Card(
+      color: Colors.white,
+      elevation: 0,
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: const Color(0xFFE7F2FF),
+          child: Icon(icons[key] ?? Icons.local_offer_outlined, color: brandBlue),
+        ),
+        title: Text(providerTitles[key] ?? key,
+          style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(descriptions[key] ?? 'عروض ومكافآت إضافية.'),
+        trailing: const Icon(Icons.open_in_new_rounded),
+        onTap: () => _openProvider(key),
+      ),
+    )).toList();
+  }
+
+  Future<void> _openProvider(String key) async {
+    if (!await _canUseService(key)) return;
+    if (!mounted) return;
+    if (key == 'offerwall') {
+      await _openOfferwall();
+    } else if (key == 'tplayad') {
+      await _openTplayad();
+    } else {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ProviderOffersPage(providerKey: key),
+      ));
+    }
+  }
+
+  Future<void> _loadNotificationCount() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final notifications = await Supabase.instance.client
+          .from('app_notifications')
+          .select('id,user_id,read_at')
+          .or('user_id.is.null,user_id.eq.${user.id}');
+      final receipts = await Supabase.instance.client
+          .from('app_notification_reads')
+          .select('notification_id,read_at,dismissed_at')
+          .eq('user_id', user.id);
+      final receiptMap = <String, Map<String, dynamic>>{
+        for (final row in receipts)
+          row['notification_id'].toString(): Map<String, dynamic>.from(row),
+      };
+      final unread = notifications.where((row) {
+        final receipt = receiptMap[row['id'].toString()];
+        if (receipt?['dismissed_at'] != null) return false;
+        return receipt?['read_at'] == null && row['read_at'] == null;
+      }).length;
+      if (mounted) setState(() => unreadNotificationCount = unread);
+    } catch (_) {}
+  }
+
   Widget tasks() => RefreshIndicator(
     onRefresh: _loadTasks,
     child: ListView(padding: const EdgeInsets.all(20), children: [
@@ -805,36 +1026,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(height: 8),
       const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
       const SizedBox(height: 14),
-      Card(
-        color: Colors.white,
-        elevation: 0,
-        child: ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: Color(0xFFE7F2FF),
-            child: Icon(Icons.card_giftcard_rounded, color: brandBlue),
-          ),
-          title: const Text('عروض ومكافآت إضافية',
-            style: TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: const Text('افتح Offerwall.GG واكسب نقاطاً عند إكمال العروض والتحقق منها.'),
-          trailing: const Icon(Icons.open_in_new_rounded),
-          onTap: _openOfferwall,
-        ),
-      ),
-      Card(
-        color: Colors.white,
-        elevation: 0,
-        child: ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: Color(0xFFE7F2FF),
-            child: Icon(Icons.monetization_on_rounded, color: brandBlue),
-          ),
-          title: const Text('عروض TPlayAd',
-            style: TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: const Text('اكتشف عروضاً إضافية واكسب نقاطاً بعد إكمالها والتحقق منها.'),
-          trailing: const Icon(Icons.open_in_new_rounded),
-          onTap: _openTplayad,
-        ),
-      ),
+      ..._providerCards(),
+
       const SizedBox(height: 16),
       if (tasksLoading && availableTasks.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32),
