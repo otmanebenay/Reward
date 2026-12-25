@@ -886,14 +886,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       );
     }
-    final pages = [home(), tasks(), wallet(), account()];
+    final pages = [home(), surveys(), tasks(providerFilter: const {'cpalead', 'offerwall', 'tplayad'}), wallet(), account()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: background,
-          title: const Text('Reward', style: TextStyle(fontWeight: FontWeight.w800)),
+          backgroundColor: const Color(0xFF202D50),
+          foregroundColor: Colors.white,
+          title: const Text('REWARD', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1, color: Colors.white)),
           actions: [
+            IconButton(
+              tooltip: 'حسابي',
+              onPressed: () => setState(() => tab = 4),
+              icon: const Icon(Icons.person_outline_rounded),
+            ),
             IconButton(
               tooltip: 'الإشعارات',
               onPressed: () async {
@@ -929,7 +935,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onDestinationSelected: (i) => setState(() => tab = i),
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
-            NavigationDestination(icon: Icon(Icons.assignment_outlined), label: 'المهام'),
+            NavigationDestination(icon: Icon(Icons.poll_outlined), label: 'استبيانات'),
+            NavigationDestination(icon: Icon(Icons.local_offer_outlined), label: 'عروض'),
             NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'المحفظة'),
             NavigationDestination(icon: Icon(Icons.person_outline), label: 'حسابي'),
           ],
@@ -938,53 +945,204 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget home() => ListView(padding: const EdgeInsets.all(18), children: [
-    const Text('مرحبا بك 👋', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-    const SizedBox(height: 6),
-    const Text('اجمع النقاط واستبدلها بتعبئة رصيد هاتفك'),
-    const SizedBox(height: 20), balanceCard(), const SizedBox(height: 24),
-    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      const Text('اربح النقاط', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-      TextButton(onPressed: () => setState(() => tab = 1), child: const Text('كل المهام')),
+  Widget home() => RefreshIndicator(
+    onRefresh: () async {
+      await Future.wait([
+        _loadWallet(),
+        _loadTasks(),
+        _loadServiceConfiguration(),
+        _loadAccountSecurity(),
+        _loadNotificationCount(),
+      ]);
+    },
+    child: ListView(padding: const EdgeInsets.all(16), children: [
+      balanceCard(),
+      const SizedBox(height: 22),
+      const Text('اكتشف طرق الربح',
+        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 10),
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 1.55,
+        children: [
+          if (providerEnabled['cpx_research'] == true)
+            _homeProviderTile('cpx_research', 'استبيانات مدفوعة',
+              const Color(0xFFE7F0FF), const Color(0xFF2456A0), Icons.poll_outlined),
+          if (providerEnabled['cpalead'] == true)
+            _homeProviderTile('cpalead', 'عروض CPAlead',
+              const Color(0xFFE8F5EC), const Color(0xFF247444), Icons.card_giftcard_outlined),
+          if (providerEnabled['offerwall'] == true)
+            _homeProviderTile('offerwall', 'Offerwall.GG',
+              const Color(0xFFFFF2E5), const Color(0xFF9A5A12), Icons.redeem_outlined),
+          if (providerEnabled['tplayad'] == true)
+            _homeProviderTile('tplayad', 'TPlayAd',
+              const Color(0xFFF0EAFE), const Color(0xFF6842A6), Icons.monetization_on_outlined),
+        ],
+      ),
+      const SizedBox(height: 22),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('فرص اليوم',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+        TextButton(
+          onPressed: () => setState(() => tab = 2),
+          child: const Text('عرض الكل'),
+        ),
+      ]),
+      Row(children: [
+        Expanded(child: _homeActionTile(
+          Icons.task_alt_rounded, 'المهمات', 'مهام ومكافآت',
+          () => setState(() => tab = 2))),
+        const SizedBox(width: 10),
+        Expanded(child: _homeActionTile(
+          Icons.emoji_events_outlined, 'التحديات', 'أهداف ومراحل',
+          () => setState(() => tab = 2))),
+      ]),
+      const SizedBox(height: 12),
+      if (availableTasks.isEmpty)
+        Card(
+          color: Colors.white,
+          elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              const Icon(Icons.event_available_outlined, color: brandBlue, size: 28),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('ستظهر المهام المتاحة هنا عند تفعيلها من الإدارة.')),
+              IconButton(
+                tooltip: 'تحديث',
+                onPressed: tasksLoading ? null : _loadTasks,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ]),
+          ),
+        )
+      else
+        ...availableTasks.take(2).map((task) => Card(
+          color: Colors.white,
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0xFFE7F0FF),
+              child: Icon(Icons.bolt_rounded, color: brandBlue),
+            ),
+            title: Text(task['title_ar']?.toString() ?? 'مهمة',
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(task['description_ar']?.toString() ?? 'مهمة متاحة'),
+            trailing: Text('+ ${task['reward_points'] ?? 0}',
+              style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w900)),
+            onTap: () => setState(() => tab = 2),
+          ),
+        )),
+      const SizedBox(height: 18),
+      const Text('استبدل مكافآتك',
+        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: _homeRedeemTile(
+          Icons.credit_card_rounded, 'بطاقات', false)),
+        const SizedBox(width: 8),
+        Expanded(child: _homeRedeemTile(
+          Icons.confirmation_number_outlined, 'قسائم', false)),
+        const SizedBox(width: 8),
+        Expanded(child: _homeRedeemTile(
+          Icons.phone_android_rounded, 'تعبئة', true)),
+      ]),
+      const SizedBox(height: 18),
     ]),
-    const SizedBox(height: 8),
-    Row(children: [
-      Expanded(child: taskCard(Icons.play_circle_fill, 'شاهد فيديو', 'اكسب نقاطا')),
-      const SizedBox(width: 12),
-      Expanded(child: taskCard(Icons.assignment, 'استطلاع رأي', 'شارك برأيك')),
-    ]),
-    const SizedBox(height: 12),
-    Row(children: [
-      Expanded(child: InkWell(onTap: () => setState(() => tab = 1),
-        child: taskCard(Icons.calendar_month, 'المهام اليومية', 'اكتشف المهام المتاحة'))),
-      const SizedBox(width: 12),
-      Expanded(child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: _inviteFriends,
-        child: taskCard(Icons.people, 'ادع أصدقاءك', 'اربح مع أصدقائك'),
-      )),
-    ]),
-    const SizedBox(height: 24),
-    const Text('تعبئة رصيد الهاتف', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-    const SizedBox(height: 10),
-    Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: const Icon(Icons.phone_android, color: brandBlue),
-      title: const Text('اتصالات المغرب • Orange • inwi'),
-      subtitle: const Text('طلب تعبئة يدوية ابتداءً من 5 دراهم'),
-      trailing: const Icon(Icons.chevron_left),
-      onTap: _openTopUp,
-    )),
-    if (isRewardAdmin) Card(color: Colors.white, elevation: 0, child: ListTile(
-      leading: const Icon(Icons.admin_panel_settings, color: brandBlue),
-      title: const Text('إدارة طلبات التعبئة'),
-      subtitle: const Text('مراجعة الطلبات وتأكيد تنفيذ التعبئة'),
-      trailing: const Icon(Icons.chevron_left),
-      onTap: _openAdminTopUps,
-    )),
-    const SizedBox(height: 18), const PrototypeNote(),
-  ]);
+  );
 
-  List<Widget> _providerCards() {
+  Widget surveys() => RefreshIndicator(
+    onRefresh: _loadServiceConfiguration,
+    child: ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('الاستبيانات',
+        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 8),
+      const Text('شارك برأيك في الاستبيانات المتاحة واكسب النقاط بعد التحقق.'),
+      const SizedBox(height: 14),
+      ..._providerCards(onlyKeys: const {'cpx_research'}),
+    ]),
+  );
+
+  Widget _homeProviderTile(
+    String key, String title, Color fill, Color ink, IconData icon,
+  ) => Material(
+    color: fill,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => _openProvider(key),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: ink, size: 25),
+            const SizedBox(height: 7),
+            Text(title, style: TextStyle(color: ink, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 2),
+            Text('ابدأ الآن', style: TextStyle(color: ink.withOpacity(0.82), fontSize: 11)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _homeActionTile(
+    IconData icon, String title, String subtitle, VoidCallback onTap,
+  ) => Expanded(
+    child: Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Row(children: [
+            Icon(icon, color: brandBlue, size: 25),
+            const SizedBox(width: 9),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+              ],
+            )),
+          ]),
+        ),
+      ),
+    ),
+  );
+
+  Widget _homeRedeemTile(IconData icon, String title, bool available) =>
+      Expanded(
+        child: Material(
+          color: const Color(0xFFF0EFF4),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: available
+              ? _openTopUp
+              : () => notice('قسم $title غير متاح حالياً.'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
+              child: Column(children: [
+                Icon(icon, size: 23, color: const Color(0xFF35446D)),
+                const SizedBox(height: 6),
+                Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  List<Widget> _providerCards({Set<String>? onlyKeys}) {
     const descriptions = <String, String>{
       'cpx_research': 'استبيانات مدفوعة تظهر حسب بلدك وملفك الشخصي.',
       'cpalead': 'عروض CPAlead المتاحة لجهازك وبلدك.',
@@ -998,7 +1156,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       'tplayad': Icons.monetization_on_rounded,
     };
     final keys = ['cpx_research', 'cpalead', 'offerwall', 'tplayad']
-        .where((key) => providerEnabled[key] == true).toList();
+        .where((key) => providerEnabled[key] == true &&
+            (onlyKeys == null || onlyKeys.contains(key))).toList();
     if (keys.isEmpty) {
       return [
         const Card(color: Colors.white, elevation: 0,
@@ -1065,18 +1224,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Widget tasks() => RefreshIndicator(
+  Widget tasks({Set<String>? providerFilter}) => RefreshIndicator(
     onRefresh: _loadTasks,
     child: ListView(padding: const EdgeInsets.all(20), children: [
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const Text('المهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const Text('العروض والمهام', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
         IconButton(onPressed: tasksLoading ? null : _loadTasks,
           icon: const Icon(Icons.refresh_rounded)),
       ]),
       const SizedBox(height: 8),
       const Text('لا تُمنح النقاط إلا بعد تحقق الخادم من الإنجاز.'),
       const SizedBox(height: 14),
-      ..._providerCards(),
+      ..._providerCards(onlyKeys: providerFilter),
 
       const SizedBox(height: 16),
       if (tasksLoading && availableTasks.isEmpty)
@@ -1995,25 +2154,46 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Text(label), Text('$value نقطة', style: TextStyle(fontWeight: FontWeight.w800, color: color)),
   ]);
 
-  Widget balanceCard() => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [Color(0xFF168BFF), Color(0xFF0756B8)]),
-      borderRadius: BorderRadius.circular(24)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('النقاط المتاحة', style: TextStyle(color: Colors.white70)),
-      const SizedBox(height: 8),
-      Text('$points نقطة', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900)),
-      const SizedBox(height: 5),
-      Text('محجوز: $reservedPoints نقطة', style: const TextStyle(color: Colors.white70, fontSize: 13)),
-
-      const SizedBox(height: 12),
-      OutlinedButton(onPressed: () => setState(() => tab = 2),
-        style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
-          side: const BorderSide(color: Colors.white70)),
-        child: const Text('المحفظة')),
-    ]),
-  );
+  Widget balanceCard() {
+    final madValue = (points / 100).toStringAsFixed(2);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF202D50), Color(0xFF35446D)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('رصيد النقاط', style: TextStyle(color: Color(0xFFD9E1F3))),
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(child: Text('$points PTS',
+              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900))),
+            Text('$madValue MAD',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Text('محجوز: $reservedPoints نقطة',
+          style: const TextStyle(color: Color(0xFFD9E1F3), fontSize: 12)),
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () => setState(() => tab = 3),
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            child: const Text('عرض المحفظة ←'),
+          ),
+        ),
+      ]),
+    );
+  }
 
   Widget taskCard(IconData icon, String title, String subtitle) => Card(
     color: Colors.white, elevation: 0,
