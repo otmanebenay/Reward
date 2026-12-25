@@ -3144,7 +3144,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
               Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF25334B))),
               if (device.isNotEmpty || events.isNotEmpty)
-                Text([device, if (events.isNotEmpty) '\${events.length} مراحل'].where((v) => v.isNotEmpty).join(' · '),
+                Text([device, if (events.isNotEmpty) '${events.length} مراحل'].where((v) => v.isNotEmpty).join(' · '),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 10, color: Color(0xFF8490A1))),
             ])),
@@ -3199,7 +3199,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                 _offerDetail('طريقة الإنجاز', item['conversion']),
                 _offerDetail('نوع المكافأة', item['payout_type']),
                 _offerDetail('طريقة التحقق', item['verification_method']),
-                _offerDetail('مدة المراجعة', item['review_period_hours'] == null ? null : '\${item['review_period_hours']} ساعة'),
+                _offerDetail('مدة المراجعة', item['review_period_hours'] == null ? null : '${item['review_period_hours']} ساعة'),
                 _offerDetail('شروط الدفع', item['payment_terms_label']),
                 _offerDetail('الحد اليومي', item['daily_cap']),
               ]),
