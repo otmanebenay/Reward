@@ -3229,6 +3229,9 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
+          backgroundColor: const Color(0xFF202D50),
+          foregroundColor: Colors.white,
+          elevation: 0,
           title: Text(pageTitle),
           actions: [
             IconButton(onPressed: loading ? null : load,
