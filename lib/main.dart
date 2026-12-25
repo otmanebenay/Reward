@@ -776,7 +776,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _openOfferwall() async {
     if (!await _canUseService('offerwall')) return;
     try {
-      final response = await Supabase.instance.client.functions.invoke('offerwall-gg-link');
+      final deviceId = await _deviceInstallId();
+      final response = await Supabase.instance.client.functions.invoke(
+        'offerwall-gg-link',
+        headers: {'x-device-id': deviceId},
+      );
       final data = response.data;
       if (response.status != 200 || data is! Map || data['url'] is! String) {
         final message = data is Map ? data['message']?.toString() : null;
@@ -813,6 +817,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     try {
+      final deviceId = await _deviceInstallId();
+      final deviceBlocked = await Supabase.instance.client.rpc(
+        'user_access_identifier_blocked',
+        params: {'p_identifier_type': 'device', 'p_identifier': deviceId},
+      );
+      if (deviceBlocked == true) {
+        notice('تم تقييد هذا الجهاز لأسباب أمنية. تواصل مع الدعم للمراجعة.');
+        return;
+      }
       // TPlayAd placement ID from the configured server-side postback.
       // Pass the authenticated Supabase user UUID as the stable publisher user ID.
       final uri = Uri.https(
@@ -2828,7 +2841,12 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
   Future<void> load() async {
     if (mounted) setState(() { loading = true; errorMessage = null; });
     try {
-      final response = await Supabase.instance.client.functions.invoke(functionName);
+      final prefs = await SharedPreferences.getInstance();
+      final deviceId = prefs.getString('reward_security_device_install_id');
+      final response = await Supabase.instance.client.functions.invoke(
+        functionName,
+        headers: deviceId == null || deviceId.isEmpty ? {} : {'x-device-id': deviceId},
+      );
       final data = response.data;
       if (response.status != 200 || data is! Map) {
         throw Exception('تعذر جلب العروض من الشركة.');
