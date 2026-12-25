@@ -24,7 +24,7 @@ jobs:
         with:
           channel: stable
       - name: Generate Android project files
-        run: flutter create --platforms=android --project-name reward .
+        run: flutter create --platforms=android --project-name reward --org com.example .
       - name: Add Android internet permission
         run: |
           python3 - <<'PY'
@@ -89,17 +89,24 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
-      - name: Build APK
-        run: flutter build apk --release
-      - name: Upload APK
+      - name: Build ABI-specific APKs
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm,android-x64
+      - name: Verify Samsung-compatible APK
+        run: |
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          test -s "$APK"
+          unzip -t "$APK"
+          apksigner verify --verbose "$APK"
+          aapt dump badging "$APK" | grep -E "^package: name='com.example.reward'"
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: reward-android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-      - name: Publish direct APK download
+          name: reward-android-apks
+          path: build/app/outputs/flutter-apk/*-release.apk
+      - name: Publish direct APK downloads
         uses: softprops/action-gh-release@v2
         with:
           tag_name: reward-apk-${{ github.run_number }}
           name: Reward APK ${{ github.run_number }}
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: build/app/outputs/flutter-apk/*-release.apk
           generate_release_notes: false
