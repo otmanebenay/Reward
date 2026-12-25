@@ -1207,14 +1207,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const Center(child: Padding(padding: EdgeInsets.all(32),
           child: CircularProgressIndicator()))
       else if (visibleTasks.isEmpty)
-        const Card(color: Colors.white, elevation: 0,
+        Card(color: Colors.white, elevation: 0,
           child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
             Icon(Icons.assignment_outlined, size: 42, color: brandBlue),
             SizedBox(height: 10),
-            Text('${challengesOnly ? 'لا توجد تحديات متاحة حالياً' : 'لا توجد مهمات متاحة حالياً'}',
+            Text(challengesOnly ? 'لا توجد تحديات متاحة حالياً' : 'لا توجد مهمات متاحة حالياً',
               style: TextStyle(fontWeight: FontWeight.w700)),
             SizedBox(height: 6),
-            Text('${challengesOnly ? 'ستظهر التحديات هنا عند تفعيلها.' : 'ستظهر المهمات هنا عند تفعيلها.'}',
+            Text(challengesOnly ? 'ستظهر التحديات هنا عند تفعيلها.' : 'ستظهر المهمات هنا عند تفعيلها.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.black54)),
           ])))
