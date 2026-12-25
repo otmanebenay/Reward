@@ -993,13 +993,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ]),
       Row(children: [
-        Expanded(child: _homeActionTile(
+        _homeActionTile(
           Icons.task_alt_rounded, 'المهمات', 'مهام ومكافآت',
-          () => setState(() => tab = 2))),
+          () => setState(() => tab = 2)),
         const SizedBox(width: 10),
-        Expanded(child: _homeActionTile(
+        _homeActionTile(
           Icons.emoji_events_outlined, 'التحديات', 'أهداف ومراحل',
-          () => setState(() => tab = 2))),
+          () => setState(() => tab = 2)),
       ]),
       const SizedBox(height: 12),
       if (availableTasks.isEmpty)
