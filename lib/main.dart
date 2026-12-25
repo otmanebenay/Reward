@@ -414,6 +414,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   bool get _isAccountBlocked => accountSecurity['account_status'] == 'blocked';
+  bool get _isWalletFrozen => accountSecurity['wallet_frozen'] == true;
+
+  Widget _walletFreezeBanner() => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF7E6),
+      border: Border.all(color: const Color(0xFFE7B45A)),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(children: [
+      const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFB45309)),
+      const SizedBox(width: 8),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('⚠️ المحفظة مجمّدة من الإدارة',
+          style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF7C2D12))),
+        Text((accountSecurity['wallet_freeze_reason']?.toString().trim().isNotEmpty == true)
+          ? accountSecurity['wallet_freeze_reason'].toString()
+          : 'عمليات استخدام الرصيد والاستبدال مقيّدة مؤقتاً.',
+          style: const TextStyle(fontSize: 12, color: Color(0xFF92400E))),
+      ])),
+    ]),
+  );
 
   Future<bool> _canUseService(String serviceKey) async {
     final providerKey = const <String, String>{
@@ -871,6 +895,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         body: SafeArea(child: Column(children: [
           if (_isAccountBlocked) _securityBanner(),
+          if (_isWalletFrozen) _walletFreezeBanner(),
           if (activeServiceRestrictions.isNotEmpty) _serviceRestrictionsBanner(),
           Expanded(child: IndexedStack(index: tab, children: pages)),
         ])),
