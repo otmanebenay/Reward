@@ -9,7 +9,8 @@ const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const allowedEvents = new Set(["login", "logout", "app_open", "app_foreground", "token_refresh"]);
 function clientIp(req: Request): string | null {
-  const candidates = [req.headers.get("cf-connecting-ip"), req.headers.get("x-real-ip"), req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()];
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean) ?? [];
+  const candidates = [req.headers.get("cf-connecting-ip"), req.headers.get("x-real-ip"), forwarded.at(-1) ?? null];
   return candidates.find((value) => !!value && value.length <= 64 && /^[0-9a-fA-F:.]+$/.test(value) && (value.includes(".") || value.includes(":"))) ?? null;
 }
 async function hmac(value: string, secret: string): Promise<string> {
