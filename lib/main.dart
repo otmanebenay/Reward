@@ -158,6 +158,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             myReferrals.clear();
             availableTasks.clear();
             latestTaskCompletions.clear();
+            unreadNotificationCount = 0;
             activeServiceRestrictions.clear();
             providerEnabled.clear();
             providerTitles.clear();
@@ -217,6 +218,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed &&
         Supabase.instance.client.auth.currentUser != null) {
       unawaited(_recordSecurityEvent('app_foreground'));
+      unawaited(_loadServiceConfiguration());
+      unawaited(_loadAccountSecurity());
+      unawaited(_loadNotificationCount());
     }
   }
 
