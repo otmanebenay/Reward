@@ -989,13 +989,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _homeActionTile(
           Icons.task_alt_rounded, 'المهمات', 'مهام ومكافآت',
           () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => tasks(challengesOnly: false),
+            builder: (_) => StatefulBuilder(
+              builder: (context, setPageState) => tasks(
+                challengesOnly: false,
+                rebuild: () => setPageState(() {}),
+              ),
+            ),
           ))),
         const SizedBox(width: 10),
         _homeActionTile(
           Icons.emoji_events_outlined, 'التحديات', 'أهداف ومراحل',
           () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => tasks(challengesOnly: true),
+            builder: (_) => StatefulBuilder(
+              builder: (context, setPageState) => tasks(
+                challengesOnly: true,
+                rebuild: () => setPageState(() {}),
+              ),
+            ),
           ))),
       ]),
             const SizedBox(height: 18),
@@ -1184,7 +1194,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Widget tasks({required bool challengesOnly}) {
+  Widget tasks({required bool challengesOnly, required VoidCallback rebuild}) {
     final visibleTasks = availableTasks.where((item) =>
       ((item['task_type']?.toString() ?? '') == 'challenge') == challengesOnly
     ).toList();
@@ -1192,12 +1202,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(challengesOnly ? 'التحديات' : 'المهمات'),
         actions: [
-          IconButton(onPressed: tasksLoading ? null : _loadTasks,
+          IconButton(onPressed: tasksLoading ? null : () async {
+            await _loadTasks();
+            rebuild();
+          },
             icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadTasks,
+        onRefresh: () async {
+          await _loadTasks();
+          rebuild();
+        },
         child: ListView(padding: const EdgeInsets.all(20), children: [
           Text(challengesOnly
             ? 'تابع تقدمك وأنجز مراحل التحدي.'
@@ -1273,7 +1289,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const SizedBox(height: 10),
                 if (canClaim)
                   FilledButton.icon(
-                    onPressed: taskSubmitting ? null : () => _submitTask(taskId),
+                    onPressed: taskSubmitting ? null : () async {
+                      await _submitTask(taskId);
+                      rebuild();
+                    },
                     icon: const Icon(Icons.verified_outlined),
                     label: const Text('تحقق واحصل على المكافأة'),
                   )
