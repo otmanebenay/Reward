@@ -2535,7 +2535,12 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
           if (target.scheme == 'https' || target.scheme == 'http') {
             return NavigationDecision.navigate;
           }
-          unawaited(launchUrl(target, mode: LaunchMode.externalApplication));
+          // Keep task flows inside Reward; block external app/deep-link handoffs.
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('هذا الرابط يتطلب تطبيقاً خارجياً ولا يمكن فتحه داخل Reward.')),
+            );
+          }
           return NavigationDecision.prevent;
         },
       ))
@@ -3025,7 +3030,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
 
   bool get isCpx => widget.providerKey == 'cpx_research';
   String get functionName => isCpx ? 'cpx-research-surveys' : 'cpalead-offers';
-  String get pageTitle => isCpx ? 'استبيانات' : 'عروض ومكافآت';
+  String get pageTitle => isCpx ? 'استبيانات' : 'العروض';
 
   @override
   void initState() { super.initState(); load(); }
@@ -3078,12 +3083,139 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       );
       return;
     }
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح الاستبيان.')),
-      );
-    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => OfferwallWebViewPage(uri: uri),
+    ));
+  }
+
+  String _offerText(dynamic value, [String fallback = '']) {
+    final text = value?.toString().trim() ?? '';
+    return text.isEmpty || text.toLowerCase() == 'null' ? fallback : text;
+  }
+
+  IconData _offerIcon(Map<String, dynamic> item) {
+    final text = [item['title'], item['description'], item['long_description'],
+      item['conversion'], item['payout_type']]
+      .map((v) => v?.toString().toLowerCase() ?? '').join(' ');
+    if (RegExp(r'game|لعبة|ألعاب').hasMatch(text)) return Icons.sports_esports_rounded;
+    if (RegExp(r'app|application|install|تطبيق|تثبيت').hasMatch(text)) return Icons.smartphone_rounded;
+    if (RegExp(r'sign.?up|register|account|تسجيل|حساب').hasMatch(text)) return Icons.person_add_alt_1_rounded;
+    if (RegExp(r'shop|shopping|purchase|شراء|تسوق|متجر').hasMatch(text)) return Icons.shopping_bag_rounded;
+    if (RegExp(r'survey|question|استبيان|استطلاع').hasMatch(text)) return Icons.assignment_rounded;
+    if (RegExp(r'video|watch|فيديو|مشاهدة').hasMatch(text)) return Icons.play_circle_rounded;
+    if (RegExp(r'download|تحميل').hasMatch(text)) return Icons.download_rounded;
+    if (RegExp(r'website|web|visit|موقع|زيارة').hasMatch(text)) return Icons.language_rounded;
+    return Icons.local_offer_rounded;
+  }
+
+  Widget _offerDetail(String label, dynamic value) {
+    final text = _offerText(value);
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(bottom: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$label: ', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 10, height: 1.35))),
+      ]));
+  }
+
+  Widget _offerCard(Map<String, dynamic> item) {
+    final id = _offerText(item['id'], _offerText(item['title'], 'offer'));
+    final expanded = expandedConditions.contains(id);
+    final title = _offerText(item['title'], 'عرض');
+    final description = _offerText(item['description'], _offerText(item['long_description']));
+    final points = item['reward_points'] is num
+      ? (item['reward_points'] as num).round()
+      : int.tryParse(item['reward_points']?.toString() ?? '') ?? 0;
+    final events = item['events'] is List ? List<dynamic>.from(item['events'] as List) : <dynamic>[];
+    final device = _offerText(item['device']);
+    return Card(
+      color: Colors.white, elevation: 0, margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11),
+        side: const BorderSide(color: Color(0xFFE7EAF0))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Container(width: 34, height: 34,
+              decoration: BoxDecoration(color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(9)),
+              child: Icon(_offerIcon(item), color: const Color(0xFF31577F), size: 19)),
+            const SizedBox(width: 8),
+            Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF25334B))),
+              if (device.isNotEmpty || events.isNotEmpty)
+                Text([device, if (events.isNotEmpty) '\${events.length} مراحل'].where((v) => v.isNotEmpty).join(' · '),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10, color: Color(0xFF8490A1))),
+            ])),
+            Expanded(flex: 3, child: Column(children: [
+              Text(points > 0 ? points.toString() : '—',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF263F68))),
+              const Text('نقطة', style: TextStyle(fontSize: 9, color: Color(0xFF8490A1))),
+            ])),
+            Expanded(flex: 4, child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 30),
+                padding: const EdgeInsets.symmetric(horizontal: 2), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              onPressed: () => setState(() {
+                if (expanded) { expandedConditions.remove(id); }
+                else { expandedConditions.add(id); }
+              }),
+              child: Text(expanded ? 'إخفاء التفاصيل' : 'الشروط والتفاصيل',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+            )),
+          ]),
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 10, color: Color(0xFF667085), height: 1.35)),
+          ],
+          if (expanded) ...[
+            const SizedBox(height: 7),
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(color: const Color(0xFFF5F7FA), borderRadius: BorderRadius.circular(8)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('تفاصيل العرض', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 5),
+                if (events.isNotEmpty) ...[
+                  const Text('مراحل الإنجاز', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                  ...events.map((event) {
+                    if (event is! Map) return const SizedBox.shrink();
+                    final row = Map<String, dynamic>.from(event);
+                    final name = _offerText(row['title'] ?? row['name'] ?? row['description'], 'مرحلة');
+                    final reward = row['reward_points'] ?? row['points'] ?? row['reward'];
+                    return Padding(padding: const EdgeInsets.only(top: 4),
+                      child: Row(children: [
+                        const Icon(Icons.check_circle_outline, size: 13, color: Color(0xFF55718F)),
+                        const SizedBox(width: 5),
+                        Expanded(child: Text(name, style: const TextStyle(fontSize: 10))),
+                        if (reward != null) Text('$reward نقطة', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                      ]));
+                  }),
+                  const SizedBox(height: 5),
+                ],
+                _offerDetail('الأجهزة', item['device']),
+                _offerDetail('الدول المؤهلة', item['countries']),
+                _offerDetail('طريقة الإنجاز', item['conversion']),
+                _offerDetail('نوع المكافأة', item['payout_type']),
+                _offerDetail('طريقة التحقق', item['verification_method']),
+                _offerDetail('مدة المراجعة', item['review_period_hours'] == null ? null : '\${item['review_period_hours']} ساعة'),
+                _offerDetail('شروط الدفع', item['payment_terms_label']),
+                _offerDetail('الحد اليومي', item['daily_cap']),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 7),
+          Align(alignment: Alignment.centerLeft, child: FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(88, 32),
+              visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 13),
+              backgroundColor: const Color(0xFF263F68), foregroundColor: Colors.white),
+            onPressed: () => openOffer(item),
+            child: const Text('ابدأ العرض', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+          )),
+        ]),
+      ),
+    );
   }
 
   Widget _surveyCard(Map<String, dynamic> item) {
@@ -3263,25 +3395,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                         itemBuilder: (context, index) {
                           final item = items[index];
                           if (isCpx) return _surveyCard(item);
-                          final title = item['title']?.toString() ?? 'عرض';
-                          final description = item['description']?.toString() ??
-                              item['long_description']?.toString() ?? '';
-                          final reward = item['reward_points'] ?? item['payout'];
-                          return Card(
-                            color: Colors.white,
-                            elevation: 0,
-                            child: ListTile(
-                              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-                              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                if (description.isNotEmpty) Text(description, maxLines: 3, overflow: TextOverflow.ellipsis),
-                                const SizedBox(height: 5),
-                                Text('المكافأة: $reward نقطة',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, color: brandBlue)),
-                              ]),
-                              trailing: const Icon(Icons.open_in_new_rounded),
-                              onTap: () => openOffer(item),
-                            ),
-                          );
+                          return _offerCard(item);
                         },
                       ),
       ),
