@@ -3021,10 +3021,11 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
   bool loading = true;
   String? errorMessage;
   List<Map<String, dynamic>> items = [];
+  final Set<String> expandedConditions = <String>{};
 
   bool get isCpx => widget.providerKey == 'cpx_research';
   String get functionName => isCpx ? 'cpx-research-surveys' : 'cpalead-offers';
-  String get pageTitle => isCpx ? 'استبيانات CPX Research' : 'عروض CPAlead';
+  String get pageTitle => isCpx ? 'استبيانات' : 'عروض ومكافآت';
 
   @override
   void initState() { super.initState(); load(); }
@@ -3040,10 +3041,10 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       );
       final data = response.data;
       if (response.status != 200 || data is! Map) {
-        throw Exception('تعذر جلب العروض من الشركة.');
+        throw Exception('تعذر جلب البيانات حالياً.');
       }
       final raw = data[isCpx ? 'surveys' : 'offers'];
-      if (raw is! List) throw Exception('استجابة الشركة غير صالحة.');
+      if (raw is! List) throw Exception('استجابة الخدمة غير صالحة.');
       final parsed = List<Map<String, dynamic>>.from(
         raw.map((item) => Map<String, dynamic>.from(item as Map)),
       );
@@ -3051,18 +3052,18 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       setState(() { items = parsed; loading = false; });
     } on FunctionException catch (e) {
       final details = e.details;
-      var message = 'تعذر تحميل العروض حالياً.';
+      var message = 'تعذر تحميل البيانات حالياً.';
       if (details is Map) {
         final code = details['error']?.toString() ?? '';
         if (code == 'service_restricted') message = 'هذه الخدمة مقيّدة على حسابك حالياً. راجع التنبيه أعلى الصفحة.';
         if (code == 'ip_blocked' || code == 'device_blocked') message = 'تم تقييد الوصول لأسباب أمنية. تواصل مع الدعم للمراجعة.';
-        if (code == 'cpx_not_configured') message = 'خدمة CPX غير مكتملة الإعداد حالياً.';
+        if (code == 'cpx_not_configured') message = 'الخدمة غير مكتملة الإعداد حالياً.';
         if (code == 'rate_limited') message = 'تم الوصول إلى حد الطلبات مؤقتاً. حاول بعد قليل.';
       }
       if (mounted) setState(() { errorMessage = message; loading = false; });
     } catch (_) {
       if (mounted) setState(() {
-        errorMessage = 'تعذر تحميل العروض حالياً. تحقق من اتصال الإنترنت وحاول مجدداً.';
+        errorMessage = 'تعذر تحميل البيانات حالياً. تحقق من اتصال الإنترنت وحاول مجدداً.';
         loading = false;
       });
     }
@@ -3073,16 +3074,153 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
     final uri = Uri.tryParse(raw?.toString() ?? '');
     if (uri == null || uri.scheme != 'https') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('رابط العرض غير صالح.')),
+        const SnackBar(content: Text('رابط الاستبيان غير صالح.')),
       );
       return;
     }
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح رابط العرض.')),
+        const SnackBar(content: Text('تعذر فتح الاستبيان.')),
       );
     }
+  }
+
+  Widget _surveyCard(Map<String, dynamic> item) {
+    final id = item['id']?.toString() ?? '';
+    final expanded = expandedConditions.contains(id);
+    final payout = (item['payout'] as num?)?.toDouble() ?? 0;
+    // CPX account currency factor: 300 user points per USD payout.
+    final points = (payout * 300).round();
+    final duration = (item['loi'] as num?)?.toInt() ?? 0;
+    final ratingValue = (item['statistics_rating_avg'] as num?)?.toDouble() ?? 0;
+    final rating = ratingValue > 0 ? ratingValue.toStringAsFixed(1) : '—';
+
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFFE9EDF3)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openOffer(item),
+        child: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('استبيان',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF6EE),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text('متاح',
+                      style: TextStyle(color: Color(0xFF287A45), fontSize: 10, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Expanded(child: _surveyMetric('النقاط', '$points نقطة')),
+                  Expanded(child: _surveyMetric('التقييم', rating, showStar: true)),
+                  Expanded(child: _surveyMetric('المدة', duration > 0 ? '$duration دقيقة' : '—')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Divider(height: 1, color: Color(0xFFE9EDF3)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      if (expanded) {
+                        expandedConditions.remove(id);
+                      } else {
+                        expandedConditions.add(id);
+                      }
+                    });
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(expanded ? 'إخفاء الشروط' : 'عرض الشروط',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 4),
+                      Icon(expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+              if (expanded)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 3),
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5F7FA),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('شروط المشاركة',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 5),
+                      Text('• أجب عن الأسئلة بصدق ودقة.',
+                        style: TextStyle(fontSize: 11, height: 1.5)),
+                      Text('• أكمل جميع الأسئلة المطلوبة.',
+                        style: TextStyle(fontSize: 11, height: 1.5)),
+                      Text('• تُضاف النقاط بعد تأكيد إكمال الاستبيان.',
+                        style: TextStyle(fontSize: 11, height: 1.5)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _surveyMetric(String label, String value, {bool showStar = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 10, color: Colors.black54)),
+        const SizedBox(height: 3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showStar && value != '—') ...[
+              const Icon(Icons.star_rounded, color: Color(0xFFE5A52B), size: 14),
+              const SizedBox(width: 2),
+            ],
+            Flexible(
+              child: Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF24385F))),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -3093,7 +3231,8 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
         appBar: AppBar(
           title: Text(pageTitle),
           actions: [
-            IconButton(onPressed: loading ? null : load, icon: const Icon(Icons.refresh_rounded)),
+            IconButton(onPressed: loading ? null : load,
+              icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث'),
           ],
         ),
         body: loading
@@ -3115,21 +3254,20 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                         padding: const EdgeInsets.all(24),
                         child: Text(isCpx
                           ? 'لا توجد استبيانات متاحة الآن. جرّب لاحقاً.'
-                          : 'لا توجد عروض CPAlead متاحة لجهازك أو بلدك حالياً.',
+                          : 'لا توجد عروض متاحة حالياً.',
                           textAlign: TextAlign.center),
                       ))
                     : ListView.separated(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
                         itemCount: items.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final item = items[index];
-                          final title = item['title']?.toString() ??
-                              (isCpx ? 'استبيان ${item['id'] ?? ''}' : 'عرض CPAlead');
+                          if (isCpx) return _surveyCard(item);
+                          final title = item['title']?.toString() ?? 'عرض';
                           final description = item['description']?.toString() ??
                               item['long_description']?.toString() ?? '';
                           final reward = item['reward_points'] ?? item['payout'];
-                          final duration = item['loi'];
                           return Card(
                             color: Colors.white,
                             elevation: 0,
@@ -3138,9 +3276,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                               subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 if (description.isNotEmpty) Text(description, maxLines: 3, overflow: TextOverflow.ellipsis),
                                 const SizedBox(height: 5),
-                                Text(isCpx
-                                  ? 'المدة: ${duration ?? '—'} دقيقة • العائد: ${reward ?? '—'}'
-                                  : 'المكافأة: ${reward ?? '—'} نقطة',
+                                Text('المكافأة: $reward نقطة',
                                   style: const TextStyle(fontWeight: FontWeight.w700, color: brandBlue)),
                               ]),
                               trailing: const Icon(Icons.open_in_new_rounded),
