@@ -2536,3 +2536,374 @@ class PrototypeNote extends StatelessWidget {
     'تنبيه: هذه نسخة تجريبية. نقاط الاختبار تُحفظ محلياً على هذا الهاتف فقط، ولا يمكن استبدالها برصيد هاتف أو نقلها إلى حساب.',
     textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 11));
 }
+
+
+class RewardNotificationsPage extends StatefulWidget {
+  const RewardNotificationsPage({super.key});
+  @override
+  State<RewardNotificationsPage> createState() => _RewardNotificationsPageState();
+}
+
+class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
+  bool loading = true;
+  bool busy = false;
+  List<Map<String, dynamic>> notifications = [];
+  Map<String, Map<String, dynamic>> receipts = {};
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() { notifications = []; loading = false; });
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      final rows = await Supabase.instance.client
+          .from('app_notifications')
+          .select('id,user_id,title,body,created_at,read_at')
+          .or('user_id.is.null,user_id.eq.\${user.id}')
+          .order('created_at', ascending: false)
+          .limit(100);
+      final readRows = await Supabase.instance.client
+          .from('app_notification_reads')
+          .select('notification_id,user_id,read_at,dismissed_at')
+          .eq('user_id', user.id);
+      final nextReceipts = <String, Map<String, dynamic>>{
+        for (final row in readRows)
+          row['notification_id'].toString(): Map<String, dynamic>.from(row),
+      };
+      final nextNotifications = List<Map<String, dynamic>>.from(rows)
+          .where((row) => nextReceipts[row['id'].toString()]?['dismissed_at'] == null)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        notifications = nextNotifications;
+        receipts = nextReceipts;
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تحميل الإشعارات. حاول مجدداً.')),
+        );
+      }
+    }
+  }
+
+  bool _isRead(Map<String, dynamic> row) {
+    final receipt = receipts[row['id'].toString()];
+    return receipt?['read_at'] != null || row['read_at'] != null;
+  }
+
+  Future<void> _saveReceipt(Map<String, dynamic> row, {bool dismiss = false}) async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    final id = row['id'].toString();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final current = receipts[id] ?? {};
+    await Supabase.instance.client.from('app_notification_reads').upsert({
+      'notification_id': id,
+      'user_id': user.id,
+      'read_at': current['read_at'] ?? now,
+      'dismissed_at': dismiss ? now : current['dismissed_at'],
+    }, onConflict: 'notification_id,user_id');
+    receipts[id] = {
+      ...current,
+      'notification_id': id,
+      'user_id': user.id,
+      'read_at': current['read_at'] ?? now,
+      'dismissed_at': dismiss ? now : current['dismissed_at'],
+    };
+  }
+
+  Future<void> markRead(Map<String, dynamic> row) async {
+    if (_isRead(row)) return;
+    try {
+      await _saveReceipt(row);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديث حالة الإشعار.')),
+      );
+    }
+  }
+
+  Future<void> dismissOne(Map<String, dynamic> row) async {
+    try {
+      await _saveReceipt(row, dismiss: true);
+      if (mounted) setState(() => notifications.removeWhere((item) => item['id'] == row['id']));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تنظيف هذا الإشعار.')),
+      );
+    }
+  }
+
+  Future<void> _confirmAndClear({required bool readOnly}) async {
+    final selected = readOnly
+        ? notifications.where(_isRead).toList()
+        : List<Map<String, dynamic>>.from(notifications);
+    if (selected.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(readOnly ? 'لا توجد إشعارات مقروءة لتنظيفها.' : 'لا توجد إشعارات لتنظيفها.')),
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(readOnly ? 'تنظيف الإشعارات المقروءة' : 'تنظيف جميع الإشعارات'),
+        content: Text(readOnly
+            ? 'سيتم إخفاء \${selected.length} إشعار مقروء من حسابك فقط.'
+            : 'سيتم إخفاء \${selected.length} إشعار من حسابك فقط، دون حذفها من سجلات الإدارة.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تنظيف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => busy = true);
+    try {
+      for (final row in selected) {
+        await _saveReceipt(row, dismiss: true);
+      }
+      if (!mounted) return;
+      setState(() {
+        final ids = selected.map((e) => e['id']).toSet();
+        notifications.removeWhere((row) => ids.contains(row['id']));
+        busy = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تنظيف الإشعارات. حاول مجدداً.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = notifications.where((row) => !_isRead(row)).length;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الإشعارات'),
+          actions: [
+            IconButton(onPressed: loading || busy ? null : load,
+              icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث'),
+          ],
+        ),
+        body: loading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: Row(children: [
+                    Expanded(child: Text('\${notifications.length} إشعار • $unread غير مقروء',
+                      style: const TextStyle(fontWeight: FontWeight.w700))),
+                    PopupMenuButton<String>(
+                      enabled: !busy && notifications.isNotEmpty,
+                      onSelected: (value) => _confirmAndClear(readOnly: value == 'read'),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'read', child: Text('تنظيف المقروءة')),
+                        PopupMenuItem(value: 'all', child: Text('تنظيف الكل')),
+                      ],
+                      icon: const Icon(Icons.cleaning_services_outlined),
+                    ),
+                  ]),
+                ),
+                if (busy) const LinearProgressIndicator(),
+                Expanded(
+                  child: notifications.isEmpty
+                      ? const Center(child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.notifications_off_outlined, size: 48, color: Colors.black38),
+                            SizedBox(height: 10),
+                            Text('لا توجد إشعارات حالياً',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          ],
+                        ))
+                      : RefreshIndicator(
+                          onRefresh: load,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+                            itemCount: notifications.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final row = notifications[index];
+                              final read = _isRead(row);
+                              final date = DateTime.tryParse(row['created_at']?.toString() ?? '')?.toLocal();
+                              return ListTile(
+                                leading: Icon(read ? Icons.notifications_none : Icons.notifications_active_outlined,
+                                  color: read ? Colors.grey : Colors.orange.shade800),
+                                title: Text(row['title']?.toString() ?? 'إشعار',
+                                  style: TextStyle(fontWeight: read ? FontWeight.w500 : FontWeight.w900)),
+                                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(row['body']?.toString() ?? ''),
+                                  if (date != null) Text(date.toString().split('.').first,
+                                    style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                                ]),
+                                trailing: IconButton(
+                                  tooltip: 'تنظيف',
+                                  onPressed: busy ? null : () => dismissOne(row),
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                                onTap: () => markRead(row),
+                              );
+                            },
+                          ),
+                        ),
+                ),
+              ]),
+      ),
+    );
+  }
+}
+
+class ProviderOffersPage extends StatefulWidget {
+  const ProviderOffersPage({super.key, required this.providerKey});
+  final String providerKey;
+  @override
+  State<ProviderOffersPage> createState() => _ProviderOffersPageState();
+}
+
+class _ProviderOffersPageState extends State<ProviderOffersPage> {
+  bool loading = true;
+  String? errorMessage;
+  List<Map<String, dynamic>> items = [];
+
+  bool get isCpx => widget.providerKey == 'cpx_research';
+  String get functionName => isCpx ? 'cpx-research-surveys' : 'cpalead-offers';
+  String get pageTitle => isCpx ? 'استبيانات CPX Research' : 'عروض CPAlead';
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    if (mounted) setState(() { loading = true; errorMessage = null; });
+    try {
+      final response = await Supabase.instance.client.functions.invoke(functionName);
+      final data = response.data;
+      if (response.status != 200 || data is! Map) {
+        throw Exception('تعذر جلب العروض من الشركة.');
+      }
+      final raw = data[isCpx ? 'surveys' : 'offers'];
+      if (raw is! List) throw Exception('استجابة الشركة غير صالحة.');
+      final parsed = List<Map<String, dynamic>>.from(
+        raw.map((item) => Map<String, dynamic>.from(item as Map)),
+      );
+      if (!mounted) return;
+      setState(() { items = parsed; loading = false; });
+    } on FunctionException catch (e) {
+      final details = e.details;
+      var message = 'تعذر تحميل العروض حالياً.';
+      if (details is Map) {
+        final code = details['error']?.toString() ?? '';
+        if (code == 'service_restricted') message = 'هذه الخدمة مقيّدة على حسابك حالياً. راجع التنبيه أعلى الصفحة.';
+        if (code == 'ip_blocked' || code == 'device_blocked') message = 'تم تقييد الوصول لأسباب أمنية. تواصل مع الدعم للمراجعة.';
+        if (code == 'cpx_not_configured') message = 'خدمة CPX غير مكتملة الإعداد حالياً.';
+        if (code == 'rate_limited') message = 'تم الوصول إلى حد الطلبات مؤقتاً. حاول بعد قليل.';
+      }
+      if (mounted) setState(() { errorMessage = message; loading = false; });
+    } catch (_) {
+      if (mounted) setState(() {
+        errorMessage = 'تعذر تحميل العروض حالياً. تحقق من اتصال الإنترنت وحاول مجدداً.';
+        loading = false;
+      });
+    }
+  }
+
+  Future<void> openOffer(Map<String, dynamic> item) async {
+    final raw = item['href'] ?? item['link'];
+    final uri = Uri.tryParse(raw?.toString() ?? '');
+    if (uri == null || uri.scheme != 'https') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رابط العرض غير صالح.')),
+      );
+      return;
+    }
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح رابط العرض.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(pageTitle),
+          actions: [
+            IconButton(onPressed: loading ? null : load, icon: const Icon(Icons.refresh_rounded)),
+          ],
+        ),
+        body: loading
+            ? const Center(child: CircularProgressIndicator())
+            : errorMessage != null
+                ? Center(child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.cloud_off_outlined, size: 44, color: Colors.black45),
+                      const SizedBox(height: 12),
+                      Text(errorMessage!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded), label: const Text('إعادة المحاولة')),
+                    ]),
+                  ))
+                : items.isEmpty
+                    ? Center(child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(isCpx
+                          ? 'لا توجد استبيانات متاحة الآن. جرّب لاحقاً.'
+                          : 'لا توجد عروض CPAlead متاحة لجهازك أو بلدك حالياً.',
+                          textAlign: TextAlign.center),
+                      ))
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(14),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          final title = item['title']?.toString() ??
+                              (isCpx ? 'استبيان \${item['id'] ?? ''}' : 'عرض CPAlead');
+                          final description = item['description']?.toString() ??
+                              item['long_description']?.toString() ?? '';
+                          final reward = item['reward_points'] ?? item['payout'];
+                          final duration = item['loi'];
+                          return Card(
+                            color: Colors.white,
+                            elevation: 0,
+                            child: ListTile(
+                              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                if (description.isNotEmpty) Text(description, maxLines: 3, overflow: TextOverflow.ellipsis),
+                                const SizedBox(height: 5),
+                                Text(isCpx
+                                  ? 'المدة: \${duration ?? '—'} دقيقة • العائد: \${reward ?? '—'}'
+                                  : 'المكافأة: \${reward ?? '—'} نقطة',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, color: brandBlue)),
+                              ]),
+                              trailing: const Icon(Icons.open_in_new_rounded),
+                              onTap: () => openOffer(item),
+                            ),
+                          );
+                        },
+                      ),
+      ),
+    );
+  }
+}
