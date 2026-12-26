@@ -2969,11 +2969,16 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
   bool loadFailed = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    controller.setBackgroundColor(Theme.of(context).scaffoldBackgroundColor);
+  }
+
+  @override
   void initState() {
     super.initState();
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Theme.of(context).scaffoldBackgroundColor)
       ..setNavigationDelegate(NavigationDelegate(
         onProgress: (value) {
           if (mounted) setState(() => progress = value);
