@@ -73,6 +73,16 @@ class RewardApp extends StatelessWidget {
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD5E4DC))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
         ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: const Color(0xFFF9FCFA),
+          indicatorColor: const Color(0xFFD8EEE5),
+          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: const Color(0xFF18332E),
+          contentTextStyle: const TextStyle(color: Colors.white),
+          behavior: SnackBarBehavior.floating,
+        ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
@@ -114,26 +124,6 @@ class RewardApp extends StatelessWidget {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFFF9FCFA),
-          indicatorColor: const Color(0xFFD8EEE5),
-          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        snackBarTheme: SnackBarThemeData(
-          backgroundColor: const Color(0xFF18332E),
-          contentTextStyle: const TextStyle(color: Colors.white),
-          behavior: SnackBarBehavior.floating,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFF13231F),
-          indicatorColor: const Color(0xFF285448),
-          labelTextStyle: const WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        snackBarTheme: SnackBarThemeData(
-          backgroundColor: const Color(0xFFE1EEE8),
-          contentTextStyle: const TextStyle(color: Color(0xFF18332E)),
-          behavior: SnackBarBehavior.floating,
         ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) =>
