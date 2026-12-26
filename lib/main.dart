@@ -21,8 +21,9 @@ Future<void> main() async {
   );
   runApp(const RewardApp());
 }
-const brandBlue = Color(0xFF168BFF);
-const background = Color(0xFFF8F6FC);
+const brandBlue = Color(0xFF0F8B78);
+const brandAccent = Color(0xFFE0A83E);
+const background = Color(0xFFF3F7F5);
 final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 class RewardApp extends StatelessWidget {
@@ -35,11 +36,13 @@ class RewardApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
+        scaffoldBackgroundColor: const Color(0xFFF3F7F5),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.light,
           surface: const Color(0xFFFFFFFF),
+          secondary: brandAccent,
+          surfaceContainerHighest: const Color(0xFFE8F1ED),
         ),
         cardTheme: const CardThemeData(
           color: Colors.white,
@@ -47,8 +50,8 @@ class RewardApp extends StatelessWidget {
           elevation: 0,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: Color(0xFF172033),
+          backgroundColor: const Color(0xFFF9FCFA),
+          foregroundColor: Color(0xFF18332E),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
@@ -60,61 +63,63 @@ class RewardApp extends StatelessWidget {
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: const Color(0xFFE3E8F0),
-        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF1C2738), displayColor: const Color(0xFF1C2738)),
+        dividerColor: const Color(0xFFDCE8E2),
+        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF18332E), displayColor: const Color(0xFF18332E)),
         inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: const Color(0xFFF8FAFD),
-          labelStyle: const TextStyle(color: Color(0xFF596579)),
-          hintStyle: const TextStyle(color: Color(0xFF8792A3)),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE3ED))),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE3ED))),
+          filled: true, fillColor: const Color(0xFFF3F8F5),
+          labelStyle: const TextStyle(color: Color(0xFF526B63)), 
+          hintStyle: const TextStyle(color: Color(0xFF82968E)), 
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD5E4DC))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD5E4DC))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
         ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B1220),
-        canvasColor: const Color(0xFF0B1220),
+        scaffoldBackgroundColor: const Color(0xFF0D1917),
+        canvasColor: const Color(0xFF0D1917),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.dark,
-          surface: const Color(0xFF151F30),
+          surface: const Color(0xFF172824),
+          secondary: const Color(0xFFF0BE5E),
+          surfaceContainerHighest: const Color(0xFF203A34),
         ),
         cardTheme: const CardThemeData(
-          color: Color(0xFF151F30),
+          color: Color(0xFF172824),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF111B2B),
-          foregroundColor: Color(0xFFF3F6FC),
+          backgroundColor: Color(0xFF13231F),
+          foregroundColor: Color(0xFFEAF5F0),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
         dialogTheme: const DialogThemeData(
-          backgroundColor: Color(0xFF182438),
+          backgroundColor: Color(0xFF1B302B),
           surfaceTintColor: Colors.transparent,
         ),
         bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: Color(0xFF182438),
+          backgroundColor: Color(0xFF1B302B),
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: const Color(0xFF2A3950),
-        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFE7EDF6), displayColor: const Color(0xFFF4F7FC)),
+        dividerColor: const Color(0xFF2B463E),
+        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFE1EEE8), displayColor: const Color(0xFFF2F8F5)),
         inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: const Color(0xFF1A2638),
-          labelStyle: const TextStyle(color: Color(0xFFB5C1D2)),
-          hintStyle: const TextStyle(color: Color(0xFF8797AD)),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
+          filled: true, fillColor: const Color(0xFF203630),
+          labelStyle: const TextStyle(color: Color(0xFFB9D0C6)), 
+          hintStyle: const TextStyle(color: Color(0xFF8DA99D)), 
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
         ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9AA9BD)),
+            states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9CB5AA)),
           trackColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? brandBlue.withOpacity(0.35) : const Color(0xFF34445B)),
+            states.contains(WidgetState.selected) ? brandBlue.withOpacity(0.35) : const Color(0xFF35564C)),
         ),
       ),
       home: const HomePage(),
@@ -812,9 +817,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             rewardThemeMode.value == ThemeMode.light ? 'فاتح'
               : rewardThemeMode.value == ThemeMode.system ? 'تلقائي' : 'داكن',
             (value) async {
-              await _saveAppPreference('reward_app_theme', value);
+              final previousMode = rewardThemeMode.value;
               rewardThemeMode.value = value == 'فاتح' ? ThemeMode.light
                 : value == 'تلقائي' ? ThemeMode.system : ThemeMode.dark;
+              try {
+                await _saveAppPreference('reward_app_theme', value);
+              } catch (_) {
+                rewardThemeMode.value = previousMode;
+                if (mounted) notice('تعذر حفظ المظهر. أُعيد الإعداد السابق.');
+              }
             }),
         ),
       ]),
@@ -1506,7 +1517,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       elevation: 0,
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFE7F2FF),
+          backgroundColor: const Color(0xFFE4F2EB),
           child: Icon(icons[key] ?? Icons.local_offer_outlined, color: brandBlue),
         ),
         title: Text(providerTitles[key] ?? key,
@@ -2084,7 +2095,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 begin: Alignment.centerRight, end: Alignment.centerLeft,
-                colors: [Color(0xFF168BFF), Color(0xFF0756B8), Color(0xFF071A33)],
+                colors: [Color(0xFF0F8B78), Color(0xFF086454), Color(0xFF102E29)],
               ),
               borderRadius: BorderRadius.circular(24),
             ),
@@ -2251,7 +2262,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   height: 38,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF168BFF), Color(0xFF54E5FF)],
+                      colors: [Color(0xFF34C7A5), Color(0xFFB7F0D8)],
                     ),
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -2274,7 +2285,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 gradient: const LinearGradient(
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
-                  colors: [Color(0xFF06162D), Color(0xFF0A3768), Color(0xFF087BD8)],
+                  colors: [Color(0xFF102B25), Color(0xFF145C4B), Color(0xFF168B78)],
                 ),
                 borderRadius: BorderRadius.circular(34),
                 boxShadow: [
@@ -2377,7 +2388,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   authChoiceSelected = true;
                 }),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF087DE0),
+                  backgroundColor: const Color(0xFF0F8B78),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
                   elevation: 0,
@@ -2401,7 +2412,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   authChoiceSelected = true;
                 }),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0756B8),
+                  foregroundColor: const Color(0xFF0F7667),
                   side: const BorderSide(color: Color(0xFF168BFF), width: 1.4),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
                   backgroundColor: Colors.white,
@@ -2570,7 +2581,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: FilledButton(
                 onPressed: authLoading ? null : authenticate,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF087DE0),
+                  backgroundColor: const Color(0xFF0F8B78),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   elevation: 0,
                 ),
@@ -3368,7 +3379,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       builder: (dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: const Color(0xFF223653),
+          backgroundColor: const Color(0xFF1B302B),
           title: Text(
             row['title']?.toString() ?? 'إشعار',
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
