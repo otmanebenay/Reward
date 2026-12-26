@@ -3547,7 +3547,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
             child: loading
               ? const Center(child: CircularProgressIndicator())
               : notifications.isEmpty
-                ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.notifications_off_outlined, size: 38, color: Color(0xFF91A5C3)),
                     SizedBox(height: 8),
                     Text('لا توجد إشعارات حالياً', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w700)),
