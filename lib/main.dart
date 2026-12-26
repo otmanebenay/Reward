@@ -1539,267 +1539,322 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Widget _accountSubPage(String title, Widget child) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF202D50),
+        foregroundColor: Colors.white,
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      body: SafeArea(child: child),
+    ),
+  );
+
+  Widget _accountMenuTile(
+    IconData icon, String title, String subtitle, VoidCallback onTap,
+  ) => Card(
+    color: Colors.white,
+    elevation: 0,
+    margin: const EdgeInsets.only(bottom: 9),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+      leading: Container(
+        width: 40, height: 40,
+        decoration: BoxDecoration(color: const Color(0xFFEAF2FF),
+          borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, color: const Color(0xFF2878C8), size: 21),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+      trailing: const Icon(Icons.chevron_left_rounded, color: Color(0xFF778397)),
+      onTap: onTap,
+    ),
+  );
+
+  Future<void> _openAccountSubPage(String title, Widget child) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => _accountSubPage(title, child),
+    ));
+  }
+
   Widget account() {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null && !authChoiceSelected) return welcomeScreen();
     if (user == null) return authFormScreen();
+
     final firstName = profileData['first_name']?.toString() ?? '';
     final lastName = profileData['last_name']?.toString() ?? '';
     final fullName = (profileData['display_name']?.toString().trim().isNotEmpty == true)
-        ? profileData['display_name'].toString().trim() : '$firstName $lastName'.trim();
+        ? profileData['display_name'].toString().trim()
+        : '$firstName $lastName'.trim();
     final username = profileData['username']?.toString().trim() ?? '';
     final publicId = profileData['public_id']?.toString().trim() ?? '';
+    final email = user.email ?? 'لا يوجد بريد إلكتروني';
     final referralCode = profileData['referral_code']?.toString() ?? '';
     final rewardedReferrals = myReferrals.where((r) => r['status'] == 'rewarded').length;
-    final pendingReferrals = myReferrals.where((r) => r['status'] == 'pending' || r['status'] == 'qualified').length;
+    final pendingReferrals = myReferrals.where((r) =>
+      r['status'] == 'pending' || r['status'] == 'qualified').length;
     final rejectedReferrals = myReferrals.where((r) => r['status'] == 'rejected').length;
 
-    Widget accountTile(IconData icon, String title, String subtitle, VoidCallback onTap) =>
-        Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: ListTile(
-            leading: Icon(icon, color: brandBlue),
-            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(subtitle),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: onTap,
+    final personalInfoPage = ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('بياناتك المسجلة',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          TextButton.icon(
+            onPressed: profileSaving ? null : _editProfile,
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: const Text('تعديل'),
           ),
-        );
+        ]),
+        if (profileLoading && !profileLoaded)
+          const Center(child: Padding(padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator()))
+        else
+          Card(
+            color: Colors.white, elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+            child: Column(children: [
+              _profileInfoRow(Icons.person_outline, 'الاسم الشخصي',
+                firstName.isEmpty ? 'غير محدد' : firstName),
+              const Divider(height: 1, indent: 54),
+              _profileInfoRow(Icons.badge_outlined, 'النسب',
+                lastName.isEmpty ? 'غير محدد' : lastName),
+              const Divider(height: 1, indent: 54),
+              _profileInfoRow(Icons.email_outlined, 'البريد الإلكتروني', email),
+              const Divider(height: 1, indent: 54),
+              _profileInfoRow(Icons.cake_outlined, 'تاريخ الازدياد',
+                profileData['date_of_birth']?.toString() ?? 'غير محدد'),
+              const Divider(height: 1, indent: 54),
+              _profileInfoRow(Icons.location_city_outlined, 'المدينة',
+                profileData['city']?.toString() ?? 'غير محدد'),
+              const Divider(height: 1, indent: 54),
+              _profileInfoRow(Icons.markunread_mailbox_outlined, 'الرمز البريدي',
+                profileData['postal_code']?.toString() ?? 'غير محدد'),
+            ]),
+          ),
+      ],
+    );
+
+    final referralsPage = ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: Colors.white, elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Row(children: [
+                Icon(Icons.card_giftcard_rounded, color: brandBlue),
+                SizedBox(width: 8),
+                Text('كود دعوة الأصدقاء',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              ]),
+              const SizedBox(height: 13),
+              if (referralCode.isEmpty)
+                const Text('سيظهر كود الإحالة هنا عند تفعيل نظام الإحالة.')
+              else
+                Row(children: [
+                  Expanded(child: SelectableText(referralCode,
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2))),
+                  IconButton(
+                    tooltip: 'نسخ الكود',
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: referralCode));
+                      if (mounted) notice('تم نسخ كود الإحالة.');
+                    },
+                    icon: const Icon(Icons.copy_rounded, color: brandBlue),
+                  ),
+                ]),
+              const SizedBox(height: 8),
+              const Text('مكافأة الدعوة: 20 نقطة لك و15 نقطة للصديق بعد استيفاء الشروط.',
+                style: TextStyle(color: Colors.black54, fontSize: 12)),
+              const SizedBox(height: 14),
+              FilledButton.icon(onPressed: profileLoading ? null : _inviteFriends,
+                icon: const Icon(Icons.share_rounded), label: const Text('دعوة الأصدقاء')),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text('ملخص الإحالات',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 9),
+        if (referralsLoading)
+          const LinearProgressIndicator(minHeight: 2)
+        else if (referralLoadFailed)
+          Card(color: Colors.white, elevation: 0, child: ListTile(
+            leading: const Icon(Icons.error_outline, color: Colors.red),
+            title: const Text('تعذر تحميل الإحالات'),
+            trailing: IconButton(onPressed: _loadReferralStats,
+              icon: const Icon(Icons.refresh_rounded)),
+          ))
+        else ...[
+          Row(children: [
+            Expanded(child: _referralStat('إحالات ناجحة', rewardedReferrals,
+              Icons.check_circle_outline_rounded)),
+            const SizedBox(width: 8),
+            Expanded(child: _referralStat('قيد التأهيل', pendingReferrals,
+              Icons.hourglass_bottom_rounded)),
+          ]),
+          const SizedBox(height: 8),
+          _referralStat('إحالات غير مؤهلة', rejectedReferrals,
+            Icons.remove_circle_outline_rounded),
+          if (myReferrals.isEmpty)
+            const Padding(padding: EdgeInsets.only(top: 14),
+              child: Text('لا توجد إحالات حتى الآن.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.black54))),
+        ],
+      ],
+    );
+
+    final settingsPage = ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _accountMenuTile(Icons.lock_outline_rounded, 'كلمة المرور والجلسة',
+          'تغيير كلمة المرور وإدارة تسجيل الدخول', _showAccountSettings),
+        _accountMenuTile(Icons.notifications_none_rounded, 'الإشعارات',
+          'عرض الإشعارات وإدارتها', () async {
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const RewardNotificationsPage(),
+            ));
+            await _loadNotificationCount();
+          }),
+      ],
+    );
 
     return RefreshIndicator(
       onRefresh: _refreshAccount,
       child: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 22),
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [Color(0xFF071A33), Color(0xFF0756B8), Color(0xFF168BFF)],
+                begin: Alignment.centerRight, end: Alignment.centerLeft,
+                colors: [Color(0xFF168BFF), Color(0xFF0756B8), Color(0xFF071A33)],
               ),
               borderRadius: BorderRadius.circular(24),
             ),
             child: Row(children: [
-              Container(
-                width: 58, height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.16),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24),
-                ),
-                child: const Icon(Icons.person_rounded, color: Colors.white, size: 32),
-              ),
-              const SizedBox(width: 14),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(fullName.isEmpty ? 'مرحباً بك في Reward' : fullName,
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 4),
-                if (username.isNotEmpty)
-                  Text('@$username', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                if (publicId.isNotEmpty)
+                Text(fullName.isEmpty ? 'مرحباً بك' : fullName,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white,
+                    fontSize: 19, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 5),
+                Text(username.isNotEmpty ? '@$username' : email,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white,
+                    fontSize: 12, fontWeight: FontWeight.w700)),
+                if (publicId.isNotEmpty) ...[
+                  const SizedBox(height: 3),
                   Text(publicId, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                if (username.isEmpty && publicId.isEmpty)
-                  Text(user.email ?? 'لا يوجد بريد إلكتروني', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                ],
               ])),
-              const Icon(Icons.verified_user_outlined, color: Color(0xFF8CE7FF)),
+              const SizedBox(width: 12),
+              Container(width: 62, height: 62,
+                decoration: BoxDecoration(color: Colors.white.withOpacity(0.18),
+                  shape: BoxShape.circle, border: Border.all(color: Colors.white30)),
+                child: const Icon(Icons.person_rounded, color: Colors.white, size: 36)),
+              const SizedBox(width: 9),
+              const Icon(Icons.verified_user_outlined,
+                color: Color(0xFF8CE7FF), size: 27),
             ]),
           ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 14),
           Card(
             color: _isAccountBlocked ? const Color(0xFFFFF3E0) : const Color(0xFFEAF7F0),
-            elevation: 0,
-            margin: EdgeInsets.zero,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: _isAccountBlocked ? const Color(0xFFE7B45A) : const Color(0xFFB8E2CA)),
-            ),
+            elevation: 0, margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: _isAccountBlocked
+                ? const Color(0xFFE7B45A) : const Color(0xFFB8E2CA))),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => showDialog<void>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
                   title: const Text('تأمين الحساب'),
-                  content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_isAccountBlocked ? 'حالة الحساب: مقيّد' : 'حالة الحساب: نشط'),
-                    if (_isAccountBlocked && (accountSecurity['block_reason']?.toString().trim().isNotEmpty == true))
-                      Text('السبب: ' + accountSecurity['block_reason'].toString()),
-                    if (_isAccountBlocked) Text(_blockExpiryLabel()),
-                    if (_isWalletFrozen) const Text('المحفظة مجمّدة من الإدارة.'),
-                    if (activeServiceRestrictions.isNotEmpty)
-                      Text('توجد قيود على ' + activeServiceRestrictions.length.toString() + ' من خدمات الحساب.'),
-                  ]),
+                  content: Column(mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_isAccountBlocked ? 'حالة الحساب: مقيّد' : 'حالة الحساب: نشط'),
+                      if (_isAccountBlocked &&
+                          (accountSecurity['block_reason']?.toString().trim().isNotEmpty == true))
+                        Text('السبب: ' + accountSecurity['block_reason'].toString()),
+                      if (_isAccountBlocked) Text(_blockExpiryLabel()),
+                      if (_isWalletFrozen) const Text('المحفظة مجمّدة من الإدارة.'),
+                      if (activeServiceRestrictions.isNotEmpty)
+                        Text('توجد قيود على ' + activeServiceRestrictions.length.toString() + ' من خدمات الحساب.'),
+                    ]),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+                    TextButton(onPressed: () => Navigator.pop(dialogContext),
+                      child: const Text('إغلاق')),
                     if (_isAccountBlocked)
-                      FilledButton(
-                        onPressed: () { Navigator.pop(dialogContext); _openSupportCenter(appeal: true); },
-                        child: const Text('تقديم طعن'),
-                      ),
+                      FilledButton(onPressed: () {
+                        Navigator.pop(dialogContext);
+                        _openSupportCenter(appeal: true);
+                      }, child: const Text('تقديم طعن')),
                   ],
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
                 child: Row(children: [
-                  Icon(Icons.shield_moon_outlined, color: _isAccountBlocked ? const Color(0xFFB45309) : const Color(0xFF16845B), size: 27),
-                  const SizedBox(width: 10),
-                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('تأمين الحساب', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                    SizedBox(height: 3),
-                    Text('حالة الحساب والحماية', style: TextStyle(fontSize: 11, color: Colors.black54)),
-                  ])),
-                  Text(_isAccountBlocked ? 'مقيّد' : accountSecurityLoading ? 'جارٍ التحقق' : 'نشط',
-                    style: TextStyle(color: _isAccountBlocked ? const Color(0xFFB45309) : const Color(0xFF16845B), fontWeight: FontWeight.w900, fontSize: 12)),
+                  Icon(Icons.shield_moon_outlined,
+                    color: _isAccountBlocked ? const Color(0xFFB45309)
+                      : const Color(0xFF16845B), size: 28),
+                  const SizedBox(width: 12),
+                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('تأمين الحساب',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                      SizedBox(height: 4),
+                      Text('حالة الحساب والحماية',
+                        style: TextStyle(fontSize: 11, color: Colors.black54)),
+                    ])),
+                  Text(_isAccountBlocked ? 'مقيّد'
+                    : accountSecurityLoading ? 'جارٍ التحقق' : 'نشط',
+                    style: TextStyle(
+                      color: _isAccountBlocked ? const Color(0xFFB45309)
+                        : const Color(0xFF16845B),
+                      fontWeight: FontWeight.w900, fontSize: 12)),
                   const SizedBox(width: 4),
                   const Icon(Icons.chevron_left_rounded, color: Colors.black45),
                 ]),
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            const Text('المعلومات الشخصية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            TextButton.icon(
-              onPressed: profileSaving ? null : _editProfile,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('تعديل'),
-            ),
-          ]),
-          if (profileLoading && !profileLoaded)
-            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-          else
-            Card(
-              color: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              child: Column(children: [
-                _profileInfoRow(Icons.person_outline, 'الاسم الشخصي', firstName.isEmpty ? 'غير محدد' : firstName),
-                const Divider(height: 1, indent: 58),
-                _profileInfoRow(Icons.badge_outlined, 'النسب', lastName.isEmpty ? 'غير محدد' : lastName),
-                const Divider(height: 1, indent: 58),
-                _profileInfoRow(Icons.email_outlined, 'البريد الإلكتروني', user.email ?? 'غير محدد'),
-                const Divider(height: 1, indent: 58),
-                _profileInfoRow(Icons.cake_outlined, 'تاريخ الازدياد', profileData['date_of_birth']?.toString() ?? 'غير محدد'),
-                const Divider(height: 1, indent: 58),
-                _profileInfoRow(Icons.location_city_outlined, 'المدينة', profileData['city']?.toString() ?? 'غير محدد'),
-                const Divider(height: 1, indent: 58),
-                _profileInfoRow(Icons.markunread_mailbox_outlined, 'الرمز البريدي', profileData['postal_code']?.toString() ?? 'غير محدد'),
-              ]),
-            ),
-          const SizedBox(height: 18),
-          const Text('إعدادات الحساب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          accountTile(Icons.settings_outlined, 'الإعدادات', 'كلمة المرور وإدارة الجلسة', _showAccountSettings),
-          const SizedBox(height: 18),
-          const Text('الإحالة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Card(
-            color: Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Row(children: [
-                  Icon(Icons.card_giftcard_rounded, color: brandBlue),
-                  SizedBox(width: 8),
-                  Text('كود دعوة الأصدقاء', style: TextStyle(fontWeight: FontWeight.w800)),
-                ]),
-                const SizedBox(height: 12),
-                if (referralCode.isEmpty)
-                  const Text('سيظهر كود الإحالة هنا عند تفعيل نظام الإحالة.')
-                else
-                  Row(children: [
-                    Expanded(child: SelectableText(referralCode,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1.2))),
-                    IconButton(
-                      tooltip: 'نسخ الكود',
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: referralCode));
-                        if (mounted) notice('تم نسخ كود الإحالة.');
-                      },
-                      icon: const Icon(Icons.copy_rounded, color: brandBlue),
-                    ),
-                  ]),
-                const SizedBox(height: 6),
-                const Text('مكافأة الدعوة: 20 نقطة لك و15 نقطة للصديق بعد استيفاء الشروط.',
-                  style: TextStyle(color: Colors.black54, fontSize: 12)),
-                const SizedBox(height: 12),
-                if (referralsLoading)
-                  const LinearProgressIndicator(minHeight: 2)
-                else ...[
-                  Row(children: [
-                    Expanded(child: _referralStat('إحالات ناجحة', rewardedReferrals, Icons.check_circle_outline_rounded)),
-                    const SizedBox(width: 10),
-                    Expanded(child: _referralStat('قيد التأهيل', pendingReferrals, Icons.hourglass_bottom_rounded)),
-                  ]),
-                  if (referralLoadFailed) ...[
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      const Expanded(child: Text('تعذر تحميل الإحالات. تحقق من الاتصال ثم أعد المحاولة.',
-                        style: TextStyle(color: Colors.red, fontSize: 12))),
-                      IconButton(
-                        tooltip: 'إعادة تحميل الإحالات',
-                        onPressed: _loadReferralStats,
-                        icon: const Icon(Icons.refresh_rounded, color: brandBlue),
-                      ),
-                    ]),
-                  ] else if (myReferrals.isEmpty) ...[
-                    const SizedBox(height: 10),
-                    const Text('لا توجد إحالات حتى الآن.',
-                      style: TextStyle(color: Colors.black54, fontSize: 12)),
-                  ] else ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7FAFF),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(children: [
-                        const Icon(Icons.history_rounded, color: brandBlue),
-                        const SizedBox(width: 10),
-                        Expanded(child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('آخر إحالة',
-                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                            const SizedBox(height: 4),
-                            Text(
-                              myReferrals.first['status'] == 'rewarded' ? 'ناجحة ومكافأتها صُرفت' :
-                              myReferrals.first['status'] == 'pending' ? 'قيد التأهيل' :
-                              myReferrals.first['status'] == 'qualified' ? 'تم التأهيل' :
-                              myReferrals.first['status'] == 'rejected' ? 'غير مؤهلة' : 'الحالة: ${myReferrals.first['status']}',
-                              style: const TextStyle(fontSize: 12, color: Colors.black54),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              (DateTime.tryParse(myReferrals.first['created_at']?.toString() ?? '')?.toLocal().toString() ?? '').split('.').first,
-                              style: const TextStyle(fontSize: 11, color: Colors.black45),
-                            ),
-                          ],
-                        )),
-                      ]),
-                    ),
-                  ],
-                  if (rejectedReferrals > 0) ...[
-                    const SizedBox(height: 8),
-                    Text('إحالات غير مؤهلة: $rejectedReferrals',
-                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                  ],
-                ],
-              ]),
-            ),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 24),
+          const Padding(padding: EdgeInsets.only(right: 3, bottom: 10),
+            child: Text('إعدادات الحساب',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
+          _accountMenuTile(Icons.badge_outlined, 'المعلومات الشخصية',
+            'الاسم والبريد الإلكتروني وبيانات الملف',
+            () => _openAccountSubPage('المعلومات الشخصية', personalInfoPage)),
+          _accountMenuTile(Icons.people_alt_outlined, 'الإحالات',
+            'كود الدعوة ومتابعة الأصدقاء',
+            () => _openAccountSubPage('الإحالات', referralsPage)),
+          _accountMenuTile(Icons.settings_outlined, 'إعدادات التطبيق',
+            'كلمة المرور والإشعارات والجلسة',
+            () => _openAccountSubPage('إعدادات التطبيق', settingsPage)),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFB42318),
+              side: const BorderSide(color: Color(0xFFE6B7B4)),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
             onPressed: signOut,
             icon: const Icon(Icons.logout_rounded),
-            label: const Text('تسجيل الخروج'),
+            label: const Text('تسجيل الخروج',
+              style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
       ),
