@@ -1573,8 +1573,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          const Text('حسابي', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -1693,9 +1691,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ]),
             ),
           const SizedBox(height: 18),
-          const Text('إدارة الحساب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const Text('إعدادات الحساب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          accountTile(Icons.edit_note_rounded, 'تحديث البيانات', 'تعديل الاسم ومعلوماتك الشخصية', _editProfile),
           accountTile(Icons.settings_outlined, 'الإعدادات', 'كلمة المرور وإدارة الجلسة', _showAccountSettings),
           const SizedBox(height: 18),
           const Text('الإحالة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
