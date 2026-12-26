@@ -3030,7 +3030,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       if (mounted) {
         setState(() {
           if (!notifications.any((item) => item['id'] == row['id'])) {
-            notifications.insert(index.clamp(0, notifications.length), row);
+            notifications.insert(index.clamp(0, notifications.length).toInt(), row);
           }
         });
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3122,7 +3122,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
     String notificationText(Map<String, dynamic> row) =>
         '${row['title'] ?? ''} ${row['body'] ?? ''}'
             .toLowerCase()
-            .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670ـ]'), '');
+            .replaceAll(RegExp(r'[\u064B-\u065F\u0670ـ]'), '');
 
     IconData iconFor(Map<String, dynamic> row) {
       final value = notificationText(row);
