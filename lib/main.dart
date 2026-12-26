@@ -3754,16 +3754,16 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
             const SizedBox(width: 8),
             Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
               if (device.isNotEmpty || events.isNotEmpty)
                 Text([device, if (events.isNotEmpty) '${events.length} مراحل'].where((v) => v.isNotEmpty).join(' · '),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface)),
+                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface)),
             ])),
             Expanded(flex: 3, child: Column(children: [
               Text(points > 0 ? points.toString() : '—',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
-              const Text('نقطة', style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurface)),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
+              Text('نقطة', style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurface)),
             ])),
             Expanded(flex: 4, child: TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(0, 30),
@@ -3779,7 +3779,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           if (description.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface, height: 1.35)),
+              style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface, height: 1.35)),
           ],
           if (expanded) ...[
             const SizedBox(height: 7),
@@ -3821,7 +3821,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           Align(alignment: Alignment.centerLeft, child: FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(88, 32),
               visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 13),
-              backgroundColor: const Theme.of(context).colorScheme.onSurface, foregroundColor: Colors.white),
+              backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Colors.white),
             onPressed: () => openOffer(item),
             child: const Text('ابدأ العرض', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
           )),
@@ -3945,7 +3945,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface)),
+        Text(label, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface)),
         const SizedBox(height: 3),
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -3958,7 +3958,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
               child: Text(value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
             ),
           ],
         ),
