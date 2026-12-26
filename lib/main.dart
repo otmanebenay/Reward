@@ -1406,13 +1406,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Padding(
           padding: const EdgeInsets.all(13),
           child: Row(children: [
-            Icon(icon, color: brandBlue, size: 25),
+            Icon(icon, color: Theme.of(context).colorScheme.primary, size: 25),
             const SizedBox(width: 9),
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                Text(title, style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: Theme.of(context).colorScheme.onSurface,
+                )),
+                Text(subtitle, style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                )),
               ],
             )),
           ]),
@@ -1424,7 +1430,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _homeRedeemTile(IconData icon, String title, bool available) =>
       Expanded(
         child: Material(
-          color: const Color(0xFFF0EFF4),
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
@@ -1434,9 +1440,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
               child: Column(children: [
-                Icon(icon, size: 23, color: const Color(0xFF35446D)),
+                Icon(icon, size: 23,
+                  color: Theme.of(context).colorScheme.primary),
                 const SizedBox(height: 6),
-                Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                Text(title, style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.onSurface,
+                )),
               ]),
             ),
           ),
