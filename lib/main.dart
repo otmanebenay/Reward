@@ -903,9 +903,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             IconButton(
               tooltip: 'الإشعارات',
               onPressed: () async {
-                await Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const RewardNotificationsPage(),
-                ));
+                await showGeneralDialog<void>(
+                  context: context,
+                  barrierDismissible: true,
+                  barrierLabel: 'إغلاق الإشعارات',
+                  barrierColor: Colors.black.withOpacity(0.62),
+                  transitionDuration: const Duration(milliseconds: 320),
+                  pageBuilder: (dialogContext, animation, secondaryAnimation) {
+                    final size = MediaQuery.of(dialogContext).size;
+                    return SafeArea(child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: SizedBox(
+                        width: size.width * 0.96,
+                        height: size.height * 0.90,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: const RewardNotificationsPage(),
+                        ),
+                      ),
+                    ));
+                  },
+                  transitionBuilder: (context, animation, secondaryAnimation, child) {
+                    final curved = CurvedAnimation(parent: animation,
+                      curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+                    return FadeTransition(opacity: curved,
+                      child: SlideTransition(
+                        position: Tween<Offset>(begin: const Offset(0, 0.16), end: Offset.zero).animate(curved),
+                        child: child,
+                      ),
+                    );
+                  },
+                );
                 await _loadNotificationCount();
               },
               icon: Stack(clipBehavior: Clip.none, children: [
@@ -3054,76 +3082,128 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        backgroundColor: const Color(0xFF1B2A45),
         appBar: AppBar(
-          title: const Text('الإشعارات'),
-          actions: [
-            IconButton(onPressed: loading || busy ? null : load,
-              icon: const Icon(Icons.refresh_rounded), tooltip: 'تحديث'),
-          ],
+          backgroundColor: const Color(0xFF202D50),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          title: Row(children: [
+            const Text('الإشعارات', style: TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(width: 9),
+            if (unread > 0) Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: const Color(0xFF315783), borderRadius: BorderRadius.circular(20)),
+              child: Text('$unread جديدة', style: const TextStyle(fontSize: 11, color: Colors.white)),
+            ),
+          ]),
+          actions: [IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded))],
         ),
         body: loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                  child: Row(children: [
-                    Expanded(child: Text('${notifications.length} إشعار • $unread غير مقروء',
-                      style: const TextStyle(fontWeight: FontWeight.w700))),
-                    PopupMenuButton<String>(
-                      enabled: !busy && notifications.isNotEmpty,
-                      onSelected: (value) => _confirmAndClear(readOnly: value == 'read'),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'read', child: Text('تنظيف المقروءة')),
-                        PopupMenuItem(value: 'all', child: Text('تنظيف الكل')),
-                      ],
-                      icon: const Icon(Icons.cleaning_services_outlined),
-                    ),
-                  ]),
-                ),
-                if (busy) const LinearProgressIndicator(),
-                Expanded(
-                  child: notifications.isEmpty
-                      ? const Center(child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.notifications_off_outlined, size: 48, color: Colors.black38),
-                            SizedBox(height: 10),
-                            Text('لا توجد إشعارات حالياً',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
-                          ],
-                        ))
-                      : RefreshIndicator(
-                          onRefresh: load,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-                            itemCount: notifications.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final row = notifications[index];
-                              final read = _isRead(row);
-                              final date = DateTime.tryParse(row['created_at']?.toString() ?? '')?.toLocal();
-                              return ListTile(
-                                leading: Icon(read ? Icons.notifications_none : Icons.notifications_active_outlined,
-                                  color: read ? Colors.grey : Colors.orange.shade800),
+          ? const Center(child: CircularProgressIndicator(color: Colors.white))
+          : Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                child: Row(children: [
+                  Expanded(child: Text('${notifications.length} إشعار • $unread غير مقروء',
+                    style: const TextStyle(color: Color(0xFFDCE6F5), fontWeight: FontWeight.w700, fontSize: 12))),
+                  TextButton(
+                    onPressed: busy || unread == 0 ? null : () async {
+                      setState(() => busy = true);
+                      try {
+                        for (final row in notifications.where((row) => !_isRead(row)).toList()) {
+                          await _saveReceipt(row);
+                        }
+                        if (mounted) setState(() => busy = false);
+                      } catch (_) { if (mounted) setState(() => busy = false); }
+                    },
+                    child: const Text('قراءة الكل', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 11)),
+                  ),
+                  PopupMenuButton<String>(
+                    enabled: !busy && notifications.isNotEmpty,
+                    onSelected: (value) => _confirmAndClear(readOnly: value == 'read'),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'read', child: Text('تنظيف المقروءة')),
+                      PopupMenuItem(value: 'all', child: Text('تنظيف الكل')),
+                    ],
+                    icon: const Icon(Icons.cleaning_services_outlined, color: Color(0xFFDCE6F5)),
+                  ),
+                ]),
+              ),
+              if (busy) const LinearProgressIndicator(minHeight: 2),
+              Expanded(
+                child: notifications.isEmpty
+                  ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.notifications_off_outlined, size: 48, color: Color(0xFF91A5C3)),
+                      SizedBox(height: 10),
+                      Text('لا توجد إشعارات حالياً', style: TextStyle(color: Color(0xFFDCE6F5), fontWeight: FontWeight.w700)),
+                    ]))
+                  : RefreshIndicator(
+                      onRefresh: load,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 18),
+                        itemCount: notifications.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final row = notifications[index];
+                          final read = _isRead(row);
+                          final date = DateTime.tryParse(row['created_at']?.toString() ?? '')?.toLocal();
+                          return Dismissible(
+                            key: ValueKey(row['id']),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerLeft,
+                              padding: const EdgeInsets.symmetric(horizontal: 18),
+                              decoration: BoxDecoration(color: const Color(0xFF8F3945), borderRadius: BorderRadius.circular(13)),
+                              child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                            ),
+                            confirmDismiss: (_) async { await dismissOne(row); return true; },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOut,
+                              decoration: BoxDecoration(
+                                color: read ? const Color(0xFF22334F) : const Color(0xFF2A3E60),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(color: read ? const Color(0xFF344A68) : const Color(0xFF5276A5)),
+                              ),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                leading: Container(width: 38, height: 38,
+                                  decoration: BoxDecoration(color: const Color(0xFF344D72), borderRadius: BorderRadius.circular(11)),
+                                  child: Icon(read ? Icons.notifications_none_rounded : Icons.notifications_active_outlined,
+                                    color: read ? const Color(0xFFAABBD4) : const Color(0xFFFFCF72))),
                                 title: Text(row['title']?.toString() ?? 'إشعار',
-                                  style: TextStyle(fontWeight: read ? FontWeight.w500 : FontWeight.w900)),
+                                  style: TextStyle(color: Colors.white, fontWeight: read ? FontWeight.w600 : FontWeight.w900, fontSize: 13)),
                                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(row['body']?.toString() ?? ''),
+                                  const SizedBox(height: 3),
+                                  Text(row['body']?.toString() ?? '',
+                                    style: const TextStyle(color: Color(0xFFC1CEE0), fontSize: 11, height: 1.4)),
                                   if (date != null) Text(date.toString().split('.').first,
-                                    style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                                    style: const TextStyle(fontSize: 10, color: Color(0xFF91A5C3))),
                                 ]),
-                                trailing: IconButton(
-                                  tooltip: 'تنظيف',
+                                trailing: IconButton(tooltip: 'تنظيف',
                                   onPressed: busy ? null : () => dismissOne(row),
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
+                                  icon: const Icon(Icons.close_rounded, color: Color(0xFF9FB2CD), size: 19)),
                                 onTap: () => markRead(row),
-                              );
-                            },
-                          ),
-                        ),
-                ),
-              ]),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                child: Row(children: [
+                  const Icon(Icons.swipe_left_alt_rounded, color: Color(0xFF91A5C3), size: 16),
+                  const SizedBox(width: 6),
+                  const Expanded(child: Text('اسحب الإشعار جانبياً لتنظيفه',
+                    style: TextStyle(color: Color(0xFF91A5C3), fontSize: 10))),
+                  TextButton(onPressed: () => _confirmAndClear(readOnly: true),
+                    child: const Text('تنظيف المقروءة', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 11))),
+                ]),
+              ),
+            ]),
       ),
     );
   }
