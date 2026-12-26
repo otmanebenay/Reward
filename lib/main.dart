@@ -2173,11 +2173,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     color: _isAccountBlocked ? Theme.of(context).colorScheme.onErrorContainer
                       : Theme.of(context).colorScheme.onSecondaryContainer, size: 28),
                   const SizedBox(width: 12),
-                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('تأمين الحساب',
+                      const Text('تأمين الحساب',
                         style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text('حالة الحساب والحماية',
                         style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ])),
