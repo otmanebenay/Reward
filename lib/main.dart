@@ -35,11 +35,11 @@ class RewardApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF7F9FC),
+        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.light,
-          surface: Colors.white,
+          surface: const Color(0xFFFFFFFF),
         ),
         cardTheme: const CardThemeData(
           color: Colors.white,
@@ -60,7 +60,16 @@ class RewardApp extends StatelessWidget {
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: Color(0xFFE5EAF1),
+        dividerColor: const Color(0xFFE3E8F0),
+        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF1C2738), displayColor: const Color(0xFF1C2738)),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true, fillColor: const Color(0xFFF8FAFD),
+          labelStyle: const TextStyle(color: Color(0xFF596579)),
+          hintStyle: const TextStyle(color: Color(0xFF8792A3)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE3ED))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE3ED))),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
+        ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
@@ -91,7 +100,16 @@ class RewardApp extends StatelessWidget {
           backgroundColor: Color(0xFF182438),
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: Color(0xFF2A3950),
+        dividerColor: const Color(0xFF2A3950),
+        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFE7EDF6), displayColor: const Color(0xFFF4F7FC)),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true, fillColor: const Color(0xFF1A2638),
+          labelStyle: const TextStyle(color: Color(0xFFB5C1D2)),
+          hintStyle: const TextStyle(color: Color(0xFF8797AD)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
+        ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) =>
             states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9AA9BD)),
@@ -1888,10 +1906,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _accountSubPage(String title, Widget child) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      backgroundColor: background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF202D50),
-        foregroundColor: Colors.white,
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: SafeArea(child: child),
@@ -1908,13 +1924,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
       leading: Container(
         width: 40, height: 40,
-        decoration: BoxDecoration(color: const Color(0xFFEAF2FF),
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer,
           borderRadius: BorderRadius.circular(12)),
-        child: Icon(icon, color: const Color(0xFF2878C8), size: 21),
+        child: Icon(icon, color: Theme.of(context).colorScheme.onSecondaryContainer, size: 21),
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54)),
-      trailing: const Icon(Icons.chevron_left_rounded, color: Color(0xFF778397)),
+      subtitle: Text(subtitle, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      trailing: Icon(Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
       onTap: onTap,
     ),
   );
@@ -2957,7 +2973,7 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
     super.initState();
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFF8F6FC))
+      ..setBackgroundColor(Theme.of(context).scaffoldBackgroundColor)
       ..setNavigationDelegate(NavigationDelegate(
         onProgress: (value) {
           if (mounted) setState(() => progress = value);
@@ -3473,7 +3489,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
-        color: const Color(0xFF1B2A45),
+        color: Theme.of(context).colorScheme.surface,
         child: Column(children: [
           Container(
             padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
@@ -3484,7 +3500,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
             child: Row(children: [
               Expanded(child: Text(
                 unread > 0 ? '$unread إشعارات جديدة' : '${notifications.length} إشعارات',
-                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.w800),
               )),
               IconButton(
                 visualDensity: VisualDensity.compact,
@@ -3499,7 +3515,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
             child: Row(children: [
               Expanded(child: Text(
                 '${notifications.length} إشعار',
-                style: const TextStyle(color: Color(0xFFB9C8DE), fontSize: 11, fontWeight: FontWeight.w600),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w600),
               )),
               TextButton(
                 style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
@@ -3517,19 +3533,19 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                     );
                   }
                 },
-                child: const Text('تحديد الكل كمقروء', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 11)),
+                child: Text('تحديد الكل كمقروء', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 11)),
               ),
             ]),
           ),
-          if (busy) const LinearProgressIndicator(minHeight: 2, color: Color(0xFF8FB8F5), backgroundColor: Color(0xFF263B5B)),
+          if (busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: loading
-              ? const Center(child: CircularProgressIndicator(color: Colors.white))
+              ? const Center(child: CircularProgressIndicator())
               : notifications.isEmpty
                 ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.notifications_off_outlined, size: 38, color: Color(0xFF91A5C3)),
                     SizedBox(height: 8),
-                    Text('لا توجد إشعارات حالياً', style: TextStyle(color: Color(0xFFDCE6F5), fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text('لا توجد إشعارات حالياً', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w700)),
                   ]))
                 : RefreshIndicator(
                     onRefresh: load,
@@ -3561,7 +3577,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                           curve: Curves.easeOutCubic,
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
                           decoration: BoxDecoration(
-                            color: read ? const Color(0xFF22334F) : const Color(0xFF2A3E60),
+                            color: read ? Theme.of(context).colorScheme.surfaceContainerLow : Theme.of(context).colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -3580,7 +3596,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                                     row['title']?.toString() ?? 'إشعار',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: Colors.white, fontWeight: read ? FontWeight.w600 : FontWeight.w800, fontSize: 11),
+                                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: read ? FontWeight.w600 : FontWeight.w800, fontSize: 11),
                                   )),
                                   if (!read) Container(
                                     margin: const EdgeInsets.only(right: 4),
@@ -3594,10 +3610,10 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                                   row['body']?.toString() ?? '',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Color(0xFFC1CEE0), fontSize: 10, height: 1.2),
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10, height: 1.2),
                                 ),
                                 const SizedBox(height: 2),
-                                Text(shortTime(row['created_at']), style: const TextStyle(fontSize: 9, color: Color(0xFF91A5C3))),
+                                Text(shortTime(row['created_at']), style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                               ]),
                             )),
                             IconButton(
@@ -3606,7 +3622,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                               constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                               padding: EdgeInsets.zero,
                               onPressed: busy ? null : () => dismissOne(row),
-                              icon: const Icon(Icons.close_rounded, color: Color(0xFF9FB2CD), size: 16),
+                              icon: Icon(Icons.close_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 16),
                             ),
                           ]),
                           ),
@@ -3622,7 +3638,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
               child: TextButton(
                 style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
                 onPressed: busy ? null : () => _confirmAndClear(readOnly: true),
-                child: const Text('تنظيف المقروءة', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 10)),
+                child: Text('تنظيف المقروءة', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10)),
               ),
             ),
           ),
@@ -3747,7 +3763,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
     final device = _offerText(item['device']);
     return Card(color: Theme.of(context).colorScheme.surface, elevation: 0, margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11),
-        side: const BorderSide(color: Color(0xFFE7EAF0))),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -3849,7 +3865,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE9EDF3)),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -3976,8 +3992,6 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFF202D50),
-          foregroundColor: Colors.white,
           elevation: 0,
           title: Text(pageTitle),
         ),
