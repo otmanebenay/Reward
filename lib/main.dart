@@ -115,6 +115,26 @@ class RewardApp extends StatelessWidget {
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
         ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: const Color(0xFFF9FCFA),
+          indicatorColor: const Color(0xFFD8EEE5),
+          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: const Color(0xFF18332E),
+          contentTextStyle: const TextStyle(color: Colors.white),
+          behavior: SnackBarBehavior.floating,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: const Color(0xFF13231F),
+          indicatorColor: const Color(0xFF285448),
+          labelTextStyle: const WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: const Color(0xFFE1EEE8),
+          contentTextStyle: const TextStyle(color: Color(0xFF18332E)),
+          behavior: SnackBarBehavior.floating,
+        ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) =>
             states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9CB5AA)),
@@ -1401,8 +1421,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _homeProviderTile(
     String key, String title, Color fill, Color ink, IconData icon,
   ) => Material(
-    color: Theme.of(context).brightness == Brightness.dark
-        ? Theme.of(context).colorScheme.surfaceContainerHighest : fill,
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -1413,14 +1432,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Theme.of(context).brightness == Brightness.dark
-                ? Theme.of(context).colorScheme.onSurface : ink, size: 25),
+            Icon(icon, color: Theme.of(context).colorScheme.primary, size: 25),
             const SizedBox(height: 7),
-            Text(title, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark
-              ? Theme.of(context).colorScheme.onSurface : ink, fontWeight: FontWeight.w900)),
+            Text(title, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
             const SizedBox(height: 2),
-            Text('ابدأ الآن', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark
-              ? Theme.of(context).colorScheme.onSurfaceVariant : ink.withOpacity(0.82), fontSize: 11)),
+            Text('ابدأ الآن', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
           ],
         ),
       ),
@@ -1517,7 +1533,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       elevation: 0,
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFE4F2EB),
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Icon(icons[key] ?? Icons.local_offer_outlined, color: brandBlue),
         ),
         title: Text(providerTitles[key] ?? key,
@@ -1660,7 +1676,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ]),
                 const SizedBox(height: 5),
                 Text(task['description_ar']?.toString() ?? typeText,
-                  style: const TextStyle(color: Colors.black54)),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 10),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text(typeText, style: const TextStyle(fontSize: 12, color: Colors.black54)),
@@ -2127,11 +2143,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 14),
           Card(
-            color: _isAccountBlocked ? const Color(0xFFFFF3E0) : const Color(0xFFEAF7F0),
+            color: _isAccountBlocked ? Theme.of(context).colorScheme.errorContainer : Theme.of(context).colorScheme.secondaryContainer,
             elevation: 0, margin: EdgeInsets.zero,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: _isAccountBlocked
-                ? const Color(0xFFE7B45A) : const Color(0xFFB8E2CA))),
+                ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.outlineVariant)),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => showDialog<void>(
@@ -2164,8 +2180,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
                 child: Row(children: [
                   Icon(Icons.shield_moon_outlined,
-                    color: _isAccountBlocked ? const Color(0xFFB45309)
-                      : const Color(0xFF16845B), size: 28),
+                    color: _isAccountBlocked ? Theme.of(context).colorScheme.onErrorContainer
+                      : Theme.of(context).colorScheme.onSecondaryContainer, size: 28),
                   const SizedBox(width: 12),
                   const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -2173,16 +2189,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                       SizedBox(height: 4),
                       Text('حالة الحساب والحماية',
-                        style: TextStyle(fontSize: 11, color: Colors.black54)),
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ])),
                   Text(_isAccountBlocked ? 'مقيّد'
                     : accountSecurityLoading ? 'جارٍ التحقق' : 'نشط',
                     style: TextStyle(
-                      color: _isAccountBlocked ? const Color(0xFFB45309)
-                        : const Color(0xFF16845B),
+                      color: _isAccountBlocked ? Theme.of(context).colorScheme.error
+                        : Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.w900, fontSize: 12)),
                   const SizedBox(width: 4),
-                  const Icon(Icons.chevron_left_rounded, color: Colors.black45),
+                  Icon(Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ]),
               ),
             ),
@@ -2221,7 +2237,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _referralStat(String label, int value, IconData icon) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: const Color(0xFFF2F7FF),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(14),
     ),
     child: Row(children: [
@@ -2229,7 +2245,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(width: 8),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('$value', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-        Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+        Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ])),
     ]),
   );
@@ -2239,7 +2255,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     child: Row(children: [
       Icon(icon, color: brandBlue, size: 20),
       const SizedBox(width: 12),
-      Expanded(child: Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13))),
+      Expanded(child: Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13))),
       const SizedBox(width: 8),
       Flexible(child: Text(value, textAlign: TextAlign.left,
         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
@@ -2290,7 +2306,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 borderRadius: BorderRadius.circular(34),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF087BD8).withOpacity(0.22),
+                    color: const Color(0xFF0F8B78).withOpacity(0.22),
                     blurRadius: 30,
                     offset: const Offset(0, 16),
                   ),
@@ -2315,7 +2331,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       width: 220, height: 220,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF54E5FF).withOpacity(0.07),
+                        color: const Color(0xFFE0A83E).withOpacity(0.10),
                       ),
                     ),
                   ),
@@ -2325,7 +2341,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   Positioned(
                     top: 82, left: 24,
-                    child: _floatingReward(Icons.stars_rounded, const Color(0xFF54E5FF), 54),
+                    child: _floatingReward(Icons.stars_rounded, const Color(0xFFFFD98A), 54),
                   ),
                   Positioned(
                     top: 136, right: 0, left: 0,
@@ -2338,11 +2354,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             color: Colors.white.withOpacity(0.09),
                             border: Border.all(color: Colors.white.withOpacity(0.22), width: 1.5),
                             boxShadow: [
-                              BoxShadow(color: const Color(0xFF54E5FF).withOpacity(0.18), blurRadius: 34),
+                              BoxShadow(color: const Color(0xFFE0A83E).withOpacity(0.18), blurRadius: 34),
                             ],
                           ),
                           child: const Center(
-                            child: Icon(Icons.workspace_premium_rounded, size: 66, color: Color(0xFF70E8FF)),
+                            child: Icon(Icons.workspace_premium_rounded, size: 66, color: Color(0xFFFFD98A)),
                           ),
                         ),
                         const SizedBox(height: 15),
@@ -2362,7 +2378,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   Positioned(
                     bottom: 24, left: 24,
-                    child: _floatingReward(Icons.auto_awesome_rounded, const Color(0xFFB4F5FF), 42),
+                    child: _floatingReward(Icons.auto_awesome_rounded, const Color(0xFFB7F0D8), 42),
                   ),
                 ],
               ),
@@ -2412,7 +2428,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   authChoiceSelected = true;
                 }),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F7667),
+                  foregroundColor: Theme.of(context).colorScheme.primary,
                   side: const BorderSide(color: Color(0xFF168BFF), width: 1.4),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
                   backgroundColor: Colors.white,
@@ -2485,7 +2501,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(height: 8),
       Text(
         createAccountMode ? 'أدخل معلوماتك لإنشاء حساب Reward.' : 'سجّل الدخول للمتابعة إلى حسابك.',
-        style: const TextStyle(color: Color(0xFF718096), fontSize: 14),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
       ),
       const SizedBox(height: 22),
       Container(
