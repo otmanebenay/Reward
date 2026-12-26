@@ -285,7 +285,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       final row = await Supabase.instance.client
           .from('profiles')
-          .select('first_name,last_name,date_of_birth,city,postal_code,referral_code')
+          .select('first_name,last_name,display_name,username,public_id,date_of_birth,city,postal_code,referral_code')
           .eq('id', user.id)
           .maybeSingle();
       if (!mounted || Supabase.instance.client.auth.currentUser?.id != user.id) return;
@@ -893,9 +893,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         appBar: AppBar(
           backgroundColor: const Color(0xFF202D50),
           foregroundColor: Colors.white,
-          title: const Text('REWARD', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1, color: Colors.white)),
+          title: Text(tab == 2 ? 'حسابي' : 'REWARD', style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1, color: Colors.white)),
           actions: [
-            IconButton(
+            if (tab != 2) IconButton(
               tooltip: 'حسابي',
               onPressed: () => setState(() => tab = 2),
               icon: const Icon(Icons.person_outline_rounded),
@@ -931,11 +931,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Expanded(child: IndexedStack(index: tab, children: pages)),
         ])),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: tab,
-          onDestinationSelected: (i) => setState(() => tab = i),
+          selectedIndex: tab == 2 ? 3 : tab,
+          onDestinationSelected: (i) {
+            if (i == 2) { _openSupportCenter(); return; }
+            setState(() => tab = i == 3 ? 2 : i);
+          },
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
             NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'المحفظة'),
+            NavigationDestination(icon: Icon(Icons.support_agent_outlined), label: 'الدعم'),
             NavigationDestination(icon: Icon(Icons.person_outline), label: 'حسابي'),
           ],
         ),
@@ -1541,7 +1545,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (user == null) return authFormScreen();
     final firstName = profileData['first_name']?.toString() ?? '';
     final lastName = profileData['last_name']?.toString() ?? '';
-    final fullName = '$firstName $lastName'.trim();
+    final fullName = (profileData['display_name']?.toString().trim().isNotEmpty == true)
+        ? profileData['display_name'].toString().trim() : '$firstName $lastName'.trim();
+    final username = profileData['username']?.toString().trim() ?? '';
+    final publicId = profileData['public_id']?.toString().trim() ?? '';
     final referralCode = profileData['referral_code']?.toString() ?? '';
     final rewardedReferrals = myReferrals.where((r) => r['status'] == 'rewarded').length;
     final pendingReferrals = myReferrals.where((r) => r['status'] == 'pending' || r['status'] == 'qualified').length;
@@ -1593,11 +1600,67 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 Text(fullName.isEmpty ? 'مرحباً بك في Reward' : fullName,
                   style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 4),
-                Text(user.email ?? 'لا يوجد بريد إلكتروني',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                if (username.isNotEmpty)
+                  Text('@$username', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                if (publicId.isNotEmpty)
+                  Text(publicId, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                if (username.isEmpty && publicId.isEmpty)
+                  Text(user.email ?? 'لا يوجد بريد إلكتروني', style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
               const Icon(Icons.verified_user_outlined, color: Color(0xFF8CE7FF)),
             ]),
+          ),
+          const SizedBox(height: 13),
+          Card(
+            color: _isAccountBlocked ? const Color(0xFFFFF3E0) : const Color(0xFFEAF7F0),
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: _isAccountBlocked ? const Color(0xFFE7B45A) : const Color(0xFFB8E2CA)),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('تأمين الحساب'),
+                  content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_isAccountBlocked ? 'حالة الحساب: مقيّد' : 'حالة الحساب: نشط'),
+                    if (_isAccountBlocked && (accountSecurity['block_reason']?.toString().trim().isNotEmpty == true))
+                      Text('السبب: ' + accountSecurity['block_reason'].toString()),
+                    if (_isAccountBlocked) Text(_blockExpiryLabel()),
+                    if (_isWalletFrozen) const Text('المحفظة مجمّدة من الإدارة.'),
+                    if (activeServiceRestrictions.isNotEmpty)
+                      Text('توجد قيود على ' + activeServiceRestrictions.length.toString() + ' من خدمات الحساب.'),
+                  ]),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+                    if (_isAccountBlocked)
+                      FilledButton(
+                        onPressed: () { Navigator.pop(dialogContext); _openSupportCenter(appeal: true); },
+                        child: const Text('تقديم طعن'),
+                      ),
+                  ],
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  Icon(Icons.shield_moon_outlined, color: _isAccountBlocked ? const Color(0xFFB45309) : const Color(0xFF16845B), size: 27),
+                  const SizedBox(width: 10),
+                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('تأمين الحساب', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                    SizedBox(height: 3),
+                    Text('حالة الحساب والحماية', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                  ])),
+                  Text(_isAccountBlocked ? 'مقيّد' : accountSecurityLoading ? 'جارٍ التحقق' : 'نشط',
+                    style: TextStyle(color: _isAccountBlocked ? const Color(0xFFB45309) : const Color(0xFF16845B), fontWeight: FontWeight.w900, fontSize: 12)),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_left_rounded, color: Colors.black45),
+                ]),
+              ),
+            ),
           ),
           const SizedBox(height: 18),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -1634,7 +1697,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           accountTile(Icons.edit_note_rounded, 'تحديث البيانات', 'تعديل الاسم ومعلوماتك الشخصية', _editProfile),
           accountTile(Icons.settings_outlined, 'الإعدادات', 'كلمة المرور وإدارة الجلسة', _showAccountSettings),
-          accountTile(Icons.support_agent_outlined, 'مركز الدعم', 'إرسال طلب أو متابعة تذاكرك مع فريق الدعم', () => _openSupportCenter()),
           const SizedBox(height: 18),
           const Text('الإحالة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
