@@ -34,9 +34,42 @@ class RewardApp extends StatelessWidget {
       title: 'Reward', debugShowCheckedModeBanner: false, themeMode: mode,
       theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: background,
         colorScheme: ColorScheme.fromSeed(seedColor: brandBlue)),
-      darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF111D35),
-        colorScheme: ColorScheme.fromSeed(seedColor: brandBlue, brightness: Brightness.dark)),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0B1220),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: brandBlue,
+          brightness: Brightness.dark,
+          surface: const Color(0xFF151F30),
+        ),
+        cardTheme: const CardThemeData(
+          color: Color(0xFF151F30),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF111B2B),
+          foregroundColor: Color(0xFFF3F6FC),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        dialogTheme: const DialogThemeData(
+          backgroundColor: Color(0xFF182438),
+          surfaceTintColor: Colors.transparent,
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Color(0xFF182438),
+          surfaceTintColor: Colors.transparent,
+        ),
+        dividerColor: Color(0xFF2A3950),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9AA9BD)),
+          trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? brandBlue.withOpacity(0.35) : const Color(0xFF34445B)),
+        ),
+      ),
       home: const HomePage(),
     ),
   );
@@ -726,37 +759,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ]),
       const SizedBox(height: 12),
       _settingsGroup('إدارة الإشعارات', [
-        SwitchListTile(
+        SwitchListTile.adaptive(
           secondary: const Icon(Icons.notifications_active_outlined, color: brandBlue),
           title: const Text('إشعارات التطبيق'),
-          subtitle: const Text('إظهار تنبيهات Reward داخل التطبيق'),
+          subtitle: Text(appNotificationsEnabled
+            ? 'الإشعارات داخل التطبيق مفعّلة'
+            : 'الإشعارات داخل التطبيق متوقفة'),
           value: appNotificationsEnabled,
-          onChanged: (value) async {
+          onChanged: appSettingsLoading ? null : (value) async {
             setState(() => appNotificationsEnabled = value);
-            await _saveAppPreference('reward_app_notifications', value);
-            if (!value) setState(() => unreadNotificationCount = 0);
-            else await _loadNotificationCount();
+            try {
+              await _saveAppPreference('reward_app_notifications', value);
+              if (!mounted) return;
+              if (!value) {
+                setState(() => unreadNotificationCount = 0);
+              } else {
+                await _loadNotificationCount();
+              }
+            } catch (_) {
+              if (!mounted) return;
+              setState(() => appNotificationsEnabled = !value);
+              notice('تعذر حفظ إعداد الإشعارات. حاول مجدداً.');
+            }
           },
         ),
       ]),
       const SizedBox(height: 12),
-      _settingsGroup('إصدار التطبيق والتحديثات', [
+      _settingsGroup('إصدار التطبيق', [
         ListTile(
-          leading: const Icon(Icons.system_update_alt_rounded, color: brandBlue),
+          leading: const Icon(Icons.info_outline_rounded, color: brandBlue),
           title: const Text('إصدار التطبيق'),
           subtitle: const Text('Reward 0.1.0+1'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.refresh_rounded, color: brandBlue),
-          title: const Text('التحقق من التحديثات'),
-          subtitle: const Text('تحقق من توفر إصدار أحدث'),
-          onTap: () => notice('سيتم توصيل التحقق المباشر من التحديثات عند إعداد قناة التحديثات.'),
         ),
       ]),
       const SizedBox(height: 12),
       _settingsGroup('المساعدة والمعلومات', [
-        _settingsLink(Icons.support_agent_rounded, 'مركز المساعدة',
-          () => _openSupportCenter()),
+        _settingsLink(Icons.quiz_outlined, 'الأسئلة الشائعة',
+          () => _openFrequentlyAskedQuestions()),
         _settingsLink(Icons.privacy_tip_outlined, 'سياسة الخصوصية',
           () => _openLegalPage('سياسة الخصوصية')),
         _settingsLink(Icons.description_outlined, 'شروط الاستخدام',
@@ -768,8 +807,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   Widget _settingsGroup(String title, List<Widget> children) => Card(
+    color: Theme.of(context).colorScheme.surface,
+    surfaceTintColor: Colors.transparent,
     elevation: 0, margin: EdgeInsets.zero,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(0.45)),
+    ),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -806,6 +850,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             )),
           ]),
         )),
+      ),
+    );
+  }
+
+  Future<void> _openFrequentlyAskedQuestions() async {
+    const faqs = <Map<String, String>>[
+      {'q': 'كيف أجمع النقاط؟', 'a': 'يمكنك جمع النقاط من خلال إكمال المهام والاستبيانات والعروض المتاحة في التطبيق.'},
+      {'q': 'متى تضاف النقاط إلى رصيدي؟', 'a': 'تُضاف النقاط بعد تأكيد مزود المهمة أو العرض إتمامها بنجاح.'},
+      {'q': 'لماذا لم أحصل على نقاطي؟', 'a': 'قد يستغرق التحقق بعض الوقت. تأكد من إكمال جميع الشروط، ثم تواصل مع الدعم إذا استمرت المشكلة.'},
+      {'q': 'كيف أستبدل نقاطي؟', 'a': 'انتقل إلى قسم المحفظة واختر المكافأة المتاحة واتبع خطوات الاستبدال.'},
+      {'q': 'كيف أتواصل مع الدعم؟', 'a': 'يمكنك فتح قسم الدعم من شريط التنقل وإرسال تذكرة توضح المشكلة.'},
+    ];
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('الأسئلة الشائعة'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: faqs.map((item) => ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(item['q']!, style: const TextStyle(fontWeight: FontWeight.w700)),
+              children: [Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(item['a']!),
+                ),
+              )],
+            )).toList(),
+          ),
+        ),
+        actions: [TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('إغلاق'),
+        )],
       ),
     );
   }
@@ -1071,6 +1153,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             IconButton(
               tooltip: 'الإشعارات',
               onPressed: () async {
+                if (!appNotificationsEnabled) {
+                  notice('الإشعارات متوقفة. يمكنك تفعيلها من إعدادات التطبيق.');
+                  return;
+                }
                 await showGeneralDialog<void>(
                   context: context,
                   barrierDismissible: true,
