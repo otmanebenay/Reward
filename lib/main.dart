@@ -1157,7 +1157,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          backgroundColor: const Color(0xFFF4F8FF),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: SafeArea(child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
@@ -1171,7 +1171,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          backgroundColor: const Color(0xFFF4F8FF),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -1372,7 +1372,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _homeProviderTile(
     String key, String title, Color fill, Color ink, IconData icon,
   ) => Material(
-    color: fill,
+    color: Theme.of(context).brightness == Brightness.dark
+        ? Theme.of(context).colorScheme.surfaceContainerHighest : fill,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -1383,11 +1384,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: ink, size: 25),
+            Icon(icon, color: Theme.of(context).brightness == Brightness.dark
+                ? Theme.of(context).colorScheme.onSurface : ink, size: 25),
             const SizedBox(height: 7),
-            Text(title, style: TextStyle(color: ink, fontWeight: FontWeight.w900)),
+            Text(title, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark
+              ? Theme.of(context).colorScheme.onSurface : ink, fontWeight: FontWeight.w900)),
             const SizedBox(height: 2),
-            Text('ابدأ الآن', style: TextStyle(color: ink.withOpacity(0.82), fontSize: 11)),
+            Text('ابدأ الآن', style: TextStyle(color: Theme.of(context).brightness == Brightness.dark
+              ? Theme.of(context).colorScheme.onSurfaceVariant : ink.withOpacity(0.82), fontSize: 11)),
           ],
         ),
       ),
