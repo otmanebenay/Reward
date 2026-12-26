@@ -3079,48 +3079,93 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
   @override
   Widget build(BuildContext context) {
     final unread = notifications.where((row) => !_isRead(row)).length;
+
+    IconData iconFor(Map<String, dynamic> row) {
+      final value = '${row['title'] ?? ''} ${row['body'] ?? ''}'.toLowerCase();
+      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('reward')) return Icons.card_giftcard_rounded;
+      if (value.contains('مهم') || value.contains('عرض') || value.contains('task') || value.contains('offer')) return Icons.assignment_turned_in_rounded;
+      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('wallet')) return Icons.account_balance_wallet_rounded;
+      if (value.contains('دعم') || value.contains('رسالة') || value.contains('إدار')) return Icons.campaign_rounded;
+      return Icons.notifications_rounded;
+    }
+
+    Color iconColor(Map<String, dynamic> row) {
+      final value = '${row['title'] ?? ''} ${row['body'] ?? ''}'.toLowerCase();
+      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('reward')) return const Color(0xFF2864C5);
+      if (value.contains('مهم') || value.contains('عرض') || value.contains('task') || value.contains('offer')) return const Color(0xFF16845B);
+      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('wallet')) return const Color(0xFF7053B5);
+      if (value.contains('دعم') || value.contains('رسالة') || value.contains('إدار')) return const Color(0xFFC47A20);
+      return const Color(0xFF31577F);
+    }
+
+    Color iconBackground(Map<String, dynamic> row) {
+      final c = iconColor(row);
+      if (c == const Color(0xFF2864C5)) return const Color(0xFFE7F0FF);
+      if (c == const Color(0xFF16845B)) return const Color(0xFFE5F6F0);
+      if (c == const Color(0xFF7053B5)) return const Color(0xFFF0ECFF);
+      if (c == const Color(0xFFC47A20)) return const Color(0xFFFFF3E5);
+      return const Color(0xFFEDF3FA);
+    }
+
+    String shortTime(dynamic raw) {
+      final date = DateTime.tryParse(raw?.toString() ?? '')?.toLocal();
+      if (date == null) return '';
+      final diff = DateTime.now().difference(date);
+      if (diff.inMinutes < 1) return 'الآن';
+      if (diff.inHours < 1) return 'منذ ${diff.inMinutes} دقيقة';
+      if (diff.inDays < 1) return 'منذ ${diff.inHours} ساعة';
+      if (diff.inDays == 1) return 'أمس';
+      return 'منذ ${diff.inDays} أيام';
+    }
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
         color: const Color(0xFF1B2A45),
         child: Column(children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-            decoration: const BoxDecoration(color: Color(0xFF202D50), borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+            padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+            decoration: const BoxDecoration(
+              color: Color(0xFF202D50),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
             child: Row(children: [
-              const Text('التنبيهات', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-              const SizedBox(width: 9),
-              if (unread > 0) Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFF315783), borderRadius: BorderRadius.circular(20)),
-                child: Text('\$unread جديدة', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+              Expanded(child: Text(
+                unread > 0 ? '$unread إشعارات جديدة' : '${notifications.length} إشعارات',
+                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+              )),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'إغلاق',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 21),
               ),
-              const Spacer(),
-              IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded, color: Colors.white)),
             ]),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+            padding: const EdgeInsets.fromLTRB(12, 5, 12, 3),
             child: Row(children: [
-              Expanded(child: Text('\${notifications.length} إشعار', style: const TextStyle(color: Color(0xFFB9C8DE), fontSize: 12, fontWeight: FontWeight.w700))),
+              Expanded(child: Text(
+                '${notifications.length} إشعار',
+                style: const TextStyle(color: Color(0xFFB9C8DE), fontSize: 11, fontWeight: FontWeight.w600),
+              )),
               TextButton(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
                 onPressed: busy || unread == 0 ? null : () async {
                   setState(() => busy = true);
                   try {
-                    for (final row in notifications.where((row) => !_isRead(row)).toList()) { await _saveReceipt(row); }
+                    for (final row in notifications.where((row) => !_isRead(row)).toList()) {
+                      await _saveReceipt(row);
+                    }
                     if (mounted) setState(() => busy = false);
-                  } catch (_) { if (mounted) setState(() => busy = false); }
+                  } catch (_) {
+                    if (mounted) setState(() => busy = false);
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تعذر تحديث حالة الإشعارات.')),
+                    );
+                  }
                 },
-                child: const Text('قراءة الكل', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 12)),
-              ),
-              PopupMenuButton<String>(
-                enabled: !busy && notifications.isNotEmpty,
-                onSelected: (value) => _confirmAndClear(readOnly: value == 'read'),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'read', child: Text('تنظيف المقروءة')),
-                  PopupMenuItem(value: 'all', child: Text('تنظيف الكل')),
-                ],
-                icon: const Icon(Icons.cleaning_services_outlined, color: Color(0xFFDCE6F5)),
+                child: const Text('تحديد الكل كمقروء', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 11)),
               ),
             ]),
           ),
@@ -3130,73 +3175,87 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
               ? const Center(child: CircularProgressIndicator(color: Colors.white))
               : notifications.isEmpty
                 ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.notifications_off_outlined, size: 46, color: Color(0xFF91A5C3)),
-                    SizedBox(height: 10),
-                    Text('لا توجد إشعارات حالياً', style: TextStyle(color: Color(0xFFDCE6F5), fontWeight: FontWeight.w700)),
+                    Icon(Icons.notifications_off_outlined, size: 38, color: Color(0xFF91A5C3)),
+                    SizedBox(height: 8),
+                    Text('لا توجد إشعارات حالياً', style: TextStyle(color: Color(0xFFDCE6F5), fontSize: 12, fontWeight: FontWeight.w700)),
                   ]))
                 : RefreshIndicator(
                     onRefresh: load,
                     child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 18),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
                       itemCount: notifications.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 9),
+                      separatorBuilder: (_, __) => const SizedBox(height: 2),
                       itemBuilder: (context, index) {
                         final row = notifications[index];
                         final read = _isRead(row);
-                        final date = DateTime.tryParse(row['created_at']?.toString() ?? '')?.toLocal();
-                        return Dismissible(
-                          key: ValueKey(row['id']),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerLeft,
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            decoration: BoxDecoration(color: const Color(0xFF8F3945), borderRadius: BorderRadius.circular(17)),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: read ? const Color(0xFF22334F) : const Color(0xFF2A3E60),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          confirmDismiss: (_) async { await dismissOne(row); return true; },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: read ? const Color(0xFF22334F) : const Color(0xFF2A3E60),
-                              borderRadius: BorderRadius.circular(17),
-                              border: Border.all(color: read ? const Color(0xFF344A68) : const Color(0xFF5276A5)),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                            Container(
+                              width: 32, height: 32,
+                              decoration: BoxDecoration(color: iconBackground(row), borderRadius: BorderRadius.circular(10)),
+                              child: Icon(iconFor(row), color: iconColor(row), size: 18),
                             ),
-                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Container(width: 40, height: 40,
-                                decoration: BoxDecoration(color: const Color(0xFF344D72), borderRadius: BorderRadius.circular(13)),
-                                child: Icon(read ? Icons.notifications_none_rounded : Icons.notifications_active_outlined, color: read ? const Color(0xFFAABBD4) : const Color(0xFFFFCF72), size: 21)),
-                              const SizedBox(width: 11),
-                              Expanded(child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => markRead(row),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Row(children: [
-                                    Expanded(child: Text(row['title']?.toString() ?? 'إشعار', style: TextStyle(color: Colors.white, fontWeight: read ? FontWeight.w600 : FontWeight.w900, fontSize: 13))),
-                                    if (!read) Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFF78B7FF), shape: BoxShape.circle)),
-                                  ]),
-                                  const SizedBox(height: 5),
-                                  Text(row['body']?.toString() ?? '', style: const TextStyle(color: Color(0xFFC1CEE0), fontSize: 11, height: 1.45)),
-                                  if (date != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(date.toString().split('.').first, style: const TextStyle(fontSize: 10, color: Color(0xFF91A5C3)))),
+                            const SizedBox(width: 8),
+                            Expanded(child: InkWell(
+                              borderRadius: BorderRadius.circular(7),
+                              onTap: () => markRead(row),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                                Row(children: [
+                                  Expanded(child: Text(
+                                    row['title']?.toString() ?? 'إشعار',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: Colors.white, fontWeight: read ? FontWeight.w600 : FontWeight.w800, fontSize: 11),
+                                  )),
+                                  if (!read) Container(
+                                    margin: const EdgeInsets.only(right: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                    decoration: BoxDecoration(color: const Color(0xFF315783), borderRadius: BorderRadius.circular(10)),
+                                    child: const Text('جديد', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
+                                  ),
                                 ]),
-                              )),
-                              IconButton(tooltip: 'تنظيف', visualDensity: VisualDensity.compact, onPressed: busy ? null : () => dismissOne(row), icon: const Icon(Icons.close_rounded, color: Color(0xFF9FB2CD), size: 18)),
-                            ]),
-                          ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  row['body']?.toString() ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Color(0xFFC1CEE0), fontSize: 10, height: 1.2),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(shortTime(row['created_at']), style: const TextStyle(fontSize: 9, color: Color(0xFF91A5C3))),
+                              ]),
+                            )),
+                            IconButton(
+                              tooltip: 'حذف الإشعار',
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                              padding: EdgeInsets.zero,
+                              onPressed: busy ? null : () => dismissOne(row),
+                              icon: const Icon(Icons.close_rounded, color: Color(0xFF9FB2CD), size: 16),
+                            ),
+                          ]),
                         );
                       },
                     ),
                   ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 5, 16, 13),
-            child: Row(children: [
-              const Icon(Icons.swipe_left_alt_rounded, color: Color(0xFF91A5C3), size: 15),
-              const SizedBox(width: 6),
-              const Expanded(child: Text('اسحب الإشعار جانبياً لتنظيفه', style: TextStyle(color: Color(0xFF91A5C3), fontSize: 10))),
-              TextButton(onPressed: () => _confirmAndClear(readOnly: true), child: const Text('تنظيف المقروءة', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 11))),
-            ]),
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                onPressed: busy ? null : () => _confirmAndClear(readOnly: true),
+                child: const Text('تنظيف المقروءة', style: TextStyle(color: Color(0xFFBBD2F5), fontSize: 10)),
+              ),
+            ),
           ),
         ]),
       ),
