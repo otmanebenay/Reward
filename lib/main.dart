@@ -32,12 +32,41 @@ class RewardApp extends StatelessWidget {
     valueListenable: rewardThemeMode,
     builder: (context, mode, _) => MaterialApp(
       title: 'Reward', debugShowCheckedModeBanner: false, themeMode: mode,
-      theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: background,
-        colorScheme: ColorScheme.fromSeed(seedColor: brandBlue)),
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF7F9FC),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: brandBlue,
+          brightness: Brightness.light,
+          surface: Colors.white,
+        ),
+        cardTheme: const CardThemeData(
+          color: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Color(0xFF172033),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        dialogTheme: const DialogThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+        ),
+        dividerColor: Color(0xFFE5EAF1),
+      ),
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF0B1220),
+        canvasColor: const Color(0xFF0B1220),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.dark,
@@ -118,6 +147,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool profileLoaded = false;
   bool appSettingsLoading = true;
   bool appNotificationsEnabled = true;
+  bool appNotificationSaving = false;
   String appLanguage = 'العربية';
   Map<String, dynamic> profileData = {};
   Map<String, dynamic> accountSecurity = {};
@@ -713,8 +743,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _saveAppPreference(String key, Object value) async {
     final prefs = await SharedPreferences.getInstance();
-    if (value is String) await prefs.setString(key, value);
-    if (value is bool) await prefs.setBool(key, value);
+    if (value is String && !await prefs.setString(key, value)) {
+      throw StateError('تعذر حفظ الإعداد');
+    }
+    if (value is bool && !await prefs.setBool(key, value)) {
+      throw StateError('تعذر حفظ الإعداد');
+    }
+  }
+
+  Future<void> _setAppNotificationsEnabled(bool value) async {
+    if (appNotificationSaving || appSettingsLoading || value == appNotificationsEnabled) return;
+    final previous = appNotificationsEnabled;
+    setState(() {
+      appNotificationSaving = true;
+      appNotificationsEnabled = value;
+    });
+    try {
+      await _saveAppPreference('reward_app_notifications', value);
+      if (!mounted) return;
+      setState(() {
+        unreadNotificationCount = value ? unreadNotificationCount : 0;
+        appNotificationSaving = false;
+      });
+      if (value) await _loadNotificationCount();
+      if (mounted) notice(value ? 'تم تشغيل إشعارات التطبيق.' : 'تم إيقاف إشعارات التطبيق.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        appNotificationsEnabled = previous;
+        appNotificationSaving = false;
+      });
+      notice('لم يتم حفظ إعداد الإشعارات. حاول مرة أخرى.');
+    }
   }
 
   Widget _buildAppSettingsPage() => ListView(
@@ -766,22 +826,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ? 'الإشعارات داخل التطبيق مفعّلة'
             : 'الإشعارات داخل التطبيق متوقفة'),
           value: appNotificationsEnabled,
-          onChanged: appSettingsLoading ? null : (value) async {
-            setState(() => appNotificationsEnabled = value);
-            try {
-              await _saveAppPreference('reward_app_notifications', value);
-              if (!mounted) return;
-              if (!value) {
-                setState(() => unreadNotificationCount = 0);
-              } else {
-                await _loadNotificationCount();
-              }
-            } catch (_) {
-              if (!mounted) return;
-              setState(() => appNotificationsEnabled = !value);
-              notice('تعذر حفظ إعداد الإشعارات. حاول مجدداً.');
-            }
-          },
+          onChanged: (appSettingsLoading || appNotificationSaving)
+              ? null
+              : _setAppNotificationsEnabled,
         ),
       ]),
       const SizedBox(height: 12),
@@ -1141,9 +1188,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFF202D50),
-          foregroundColor: Colors.white,
-          title: Text(tab == 2 ? 'حسابي' : 'REWARD', style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1, color: Colors.white)),
+          title: Text(tab == 2 ? 'حسابي' : 'REWARD', style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
           actions: [
             if (tab != 2) IconButton(
               tooltip: 'حسابي',
@@ -1416,7 +1461,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             (onlyKeys == null || onlyKeys.contains(key))).toList();
     if (keys.isEmpty) {
       return [
-        const Card(color: Colors.white, elevation: 0,
+        Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
           child: ListTile(
             leading: Icon(Icons.info_outline, color: brandBlue),
             title: Text('لا توجد شركات عروض مفعّلة حالياً'),
@@ -1424,8 +1469,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           )),
       ];
     }
-    return keys.map((key) => Card(
-      color: Colors.white,
+    return keys.map((key) => Card(color: Theme.of(context).colorScheme.surface,
       elevation: 0,
       child: ListTile(
         leading: CircleAvatar(
@@ -1456,6 +1500,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _loadNotificationCount() async {
+    if (!appNotificationsEnabled) {
+      if (mounted && unreadNotificationCount != 0) {
+        setState(() => unreadNotificationCount = 0);
+      }
+      return;
+    }
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
     try {
@@ -1512,7 +1562,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const Center(child: Padding(padding: EdgeInsets.all(32),
           child: CircularProgressIndicator()))
       else if (visibleTasks.isEmpty)
-        Card(color: Colors.white, elevation: 0,
+        Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
           child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
             Icon(Icons.assignment_outlined, size: 42, color: brandBlue),
             SizedBox(height: 10),
@@ -1552,8 +1602,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               type == 'video' ? 'مشاهدة إعلان' :
               type == 'survey' ? 'استطلاع' :
               type == 'offer' ? 'عرض' : 'تحدٍ';
-          return Card(
-            color: Colors.white,
+          return Card(color: Theme.of(context).colorScheme.surface,
             elevation: 0,
             margin: const EdgeInsets.only(bottom: 12),
             child: Padding(
@@ -1606,7 +1655,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget wallet() => ListView(padding: const EdgeInsets.all(20), children: [
     const Text('المحفظة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
     const SizedBox(height: 16), balanceCard(), const SizedBox(height: 24),
-    Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+    Card(color: Theme.of(context).colorScheme.surface, elevation: 0, child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
       _walletAmountRow('النقاط المتاحة', points, Colors.green),
       const Divider(),
       _walletAmountRow('النقاط المحجوزة', reservedPoints, Colors.orange),
@@ -1617,12 +1666,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     const Text('سجل النقاط', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
     const SizedBox(height: 10),
     if (entries.isEmpty)
-      const Card(color: Colors.white, elevation: 0,
+      Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
         child: Padding(padding: EdgeInsets.all(24),
           child: Column(children: [Icon(Icons.receipt_long, size: 38, color: brandBlue),
             SizedBox(height: 8), Text('لا توجد معاملات بعد')])))
     else
-      ...entries.map((e) => Card(color: Colors.white, elevation: 0,
+      ...entries.map((e) => Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
         child: ListTile(leading: const Icon(Icons.add_circle, color: Colors.green),
           title: Text(e.label),
           subtitle: Text('${e.date.day}/${e.date.month}/${e.date.year}'),
@@ -1836,8 +1885,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _accountMenuTile(
     IconData icon, String title, String subtitle, VoidCallback onTap,
-  ) => Card(
-    color: Colors.white,
+  ) => Card(color: Theme.of(context).colorScheme.surface,
     elevation: 0,
     margin: const EdgeInsets.only(bottom: 9),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
@@ -1897,8 +1945,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const Center(child: Padding(padding: EdgeInsets.all(24),
             child: CircularProgressIndicator()))
         else
-          Card(
-            color: Colors.white, elevation: 0,
+          Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
             child: Column(children: [
               _profileInfoRow(Icons.person_outline, 'الاسم الشخصي',
@@ -1925,8 +1972,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final referralsPage = ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          color: Colors.white, elevation: 0,
+        Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1970,7 +2016,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (referralsLoading)
           const LinearProgressIndicator(minHeight: 2)
         else if (referralLoadFailed)
-          Card(color: Colors.white, elevation: 0, child: ListTile(
+          Card(color: Theme.of(context).colorScheme.surface, elevation: 0, child: ListTile(
             leading: const Icon(Icons.error_outline, color: Colors.red),
             title: const Text('تعذر تحميل الإحالات'),
             trailing: IconButton(onPressed: _loadReferralStats,
@@ -2589,8 +2635,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ]),
   );
 
-  Widget taskCard(IconData icon, String title, String subtitle) => Card(
-    color: Colors.white, elevation: 0,
+  Widget taskCard(IconData icon, String title, String subtitle) => Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
     child: Padding(padding: const EdgeInsets.all(14), child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, color: brandBlue, size: 34), const SizedBox(height: 10),
@@ -2744,8 +2789,7 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
             padding: EdgeInsets.all(14),
             child: Text('لديك طعن مفتوح بالفعل. افتح التذكرة من القائمة لمتابعة الردود.'),
           )),
-        if (showForm) Card(
-          color: Colors.white,
+        if (showForm) Card(color: Theme.of(context).colorScheme.surface,
           child: Padding(padding: const EdgeInsets.all(16), child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2775,8 +2819,7 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
         if (loading) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator())),
         if (!loading && tickets.isEmpty)
           const Card(child: Padding(padding: EdgeInsets.all(20), child: Text('لا توجد تذاكر دعم بعد.'))),
-        ...tickets.map((ticket) => Card(
-          color: Colors.white,
+        ...tickets.map((ticket) => Card(color: Theme.of(context).colorScheme.surface,
           child: ListTile(
             leading: Icon(ticket['subject'] == 'طعن في حظر الحساب' ? Icons.gpp_bad_outlined : Icons.support_agent,
               color: brandBlue),
@@ -3075,7 +3118,7 @@ class _TopUpPageState extends State<TopUpPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('طلب تعبئة الهاتف')), 
     body: ListView(padding: const EdgeInsets.all(20), children: [
-      Card(color: Colors.white, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
+      Card(color: Theme.of(context).colorScheme.surface, elevation: 0, child: Padding(padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('شركة الاتصالات'),
           DropdownButtonFormField<String>(value:operator, items:operators.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
@@ -3099,7 +3142,7 @@ class _TopUpPageState extends State<TopUpPage> {
       else ...requests.map((raw){
         final r = Map<String, dynamic>.from(raw as Map);
         final pending = r['status'] == 'pending';
-        return Card(color:Colors.white,elevation:0,child:ListTile(
+        return Card(color: Theme.of(context).colorScheme.surface,elevation:0,child:ListTile(
           title:Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم'),
           subtitle:Text(r['phone_number'].toString()+'\n'+statusText(r['status'].toString())),
           trailing: pending ? TextButton(onPressed: loading ? null : () => cancelRequest(r), child: const Text('إلغاء الحجز')) : Text(r['points_reserved'].toString()+' نقطة'),
@@ -3143,7 +3186,7 @@ class _AdminTopUpsPageState extends State<AdminTopUpsPage> {
     :ListView(padding:const EdgeInsets.all(16),children:requests.map((raw){
       final r=Map<String,dynamic>.from(raw as Map);
       final pending=r['status']=='pending'||r['status']=='processing';
-      return Card(color:Colors.white,elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      return Card(color: Theme.of(context).colorScheme.surface,elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم',style:const TextStyle(fontWeight:FontWeight.w800)),
         Text('الهاتف: '+r['phone_number'].toString()),
         Text('النقاط عند النجاح: '+r['points_reserved'].toString()),
@@ -3687,8 +3730,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       : int.tryParse(item['reward_points']?.toString() ?? '') ?? 0;
     final events = item['events'] is List ? List<dynamic>.from(item['events'] as List) : <dynamic>[];
     final device = _offerText(item['device']);
-    return Card(
-      color: Colors.white, elevation: 0, margin: EdgeInsets.zero,
+    return Card(color: Theme.of(context).colorScheme.surface, elevation: 0, margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11),
         side: const BorderSide(color: Color(0xFFE7EAF0))),
       child: Padding(
@@ -3732,7 +3774,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
             const SizedBox(height: 7),
             Container(
               padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(color: const Color(0xFFF5F7FA), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('تفاصيل العرض', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 5),
@@ -3787,8 +3829,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
     final ratingValue = (item['statistics_rating_avg'] as num?)?.toDouble() ?? 0;
     final rating = ratingValue > 0 ? ratingValue.toStringAsFixed(1) : '—';
 
-    return Card(
-      color: Colors.white,
+    return Card(color: Theme.of(context).colorScheme.surface,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
@@ -3864,7 +3905,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                   margin: const EdgeInsets.only(top: 3),
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FA),
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Column(
