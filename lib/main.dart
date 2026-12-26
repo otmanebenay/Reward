@@ -23,15 +23,22 @@ Future<void> main() async {
 }
 const brandBlue = Color(0xFF168BFF);
 const background = Color(0xFFF8F6FC);
+final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 class RewardApp extends StatelessWidget {
   const RewardApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Reward', debugShowCheckedModeBanner: false,
-    theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: background,
-      colorScheme: ColorScheme.fromSeed(seedColor: brandBlue)),
-    home: const HomePage(),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: rewardThemeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'Reward', debugShowCheckedModeBanner: false, themeMode: mode,
+      theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: background,
+        colorScheme: ColorScheme.fromSeed(seedColor: brandBlue)),
+      darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF111D35),
+        colorScheme: ColorScheme.fromSeed(seedColor: brandBlue, brightness: Brightness.dark)),
+      home: const HomePage(),
+    ),
   );
 }
 
@@ -76,6 +83,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool profileLoading = false;
   bool profileSaving = false;
   bool profileLoaded = false;
+  bool appSettingsLoading = true;
+  bool appNotificationsEnabled = true;
+  String appLanguage = 'العربية';
   Map<String, dynamic> profileData = {};
   Map<String, dynamic> accountSecurity = {};
   bool accountSecurityLoading = false;
@@ -110,6 +120,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _loadAppPreferences();
     _loadWallet();
     _loadProfile();
     _loadAccountSecurity();
@@ -652,6 +663,163 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => profileSaving = false);
     }
+  }
+
+  Future<void> _loadAppPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final theme = prefs.getString('reward_app_theme') ?? 'داكن';
+    if (!mounted) return;
+    setState(() {
+      appLanguage = prefs.getString('reward_app_language') ?? 'العربية';
+      appNotificationsEnabled = prefs.getBool('reward_app_notifications') ?? true;
+      appSettingsLoading = false;
+    });
+    rewardThemeMode.value = theme == 'فاتح' ? ThemeMode.light
+      : theme == 'تلقائي' ? ThemeMode.system : ThemeMode.dark;
+  }
+
+  Future<void> _saveAppPreference(String key, Object value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (value is String) await prefs.setString(key, value);
+    if (value is bool) await prefs.setBool(key, value);
+  }
+
+  Widget _buildAppSettingsPage() => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    children: [
+      _settingsGroup('المظهر', [
+        ListTile(
+          leading: const Icon(Icons.palette_outlined, color: brandBlue),
+          title: const Text('المظهر'),
+          subtitle: ValueListenableBuilder<ThemeMode>(
+            valueListenable: rewardThemeMode,
+            builder: (_, mode, __) => Text(mode == ThemeMode.light ? 'فاتح'
+              : mode == ThemeMode.system ? 'تلقائي حسب الهاتف' : 'داكن'),
+          ),
+          trailing: const Icon(Icons.chevron_left_rounded),
+          onTap: () => _chooseAppSetting('المظهر', ['فاتح','داكن','تلقائي'],
+            rewardThemeMode.value == ThemeMode.light ? 'فاتح'
+              : rewardThemeMode.value == ThemeMode.system ? 'تلقائي' : 'داكن',
+            (value) async {
+              await _saveAppPreference('reward_app_theme', value);
+              rewardThemeMode.value = value == 'فاتح' ? ThemeMode.light
+                : value == 'تلقائي' ? ThemeMode.system : ThemeMode.dark;
+            }),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      _settingsGroup('اللغة', [
+        ListTile(
+          leading: const Icon(Icons.language_rounded, color: brandBlue),
+          title: const Text('لغة التطبيق'),
+          subtitle: Text(appLanguage),
+          trailing: const Icon(Icons.chevron_left_rounded),
+          onTap: () => _chooseAppSetting('اللغة', ['العربية','Français','English'],
+            appLanguage, (value) async {
+              await _saveAppPreference('reward_app_language', value);
+              if (mounted) setState(() => appLanguage = value);
+              if (value != 'العربية' && mounted) {
+                notice('تم حفظ اختيار اللغة. ترجمة بقية الواجهة ستُفعّل عند اكتمال ملفات اللغة.');
+              }
+            }),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      _settingsGroup('إدارة الإشعارات', [
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined, color: brandBlue),
+          title: const Text('إشعارات التطبيق'),
+          subtitle: const Text('إظهار تنبيهات Reward داخل التطبيق'),
+          value: appNotificationsEnabled,
+          onChanged: (value) async {
+            setState(() => appNotificationsEnabled = value);
+            await _saveAppPreference('reward_app_notifications', value);
+            if (!value) setState(() => unreadNotificationCount = 0);
+            else await _loadNotificationCount();
+          },
+        ),
+      ]),
+      const SizedBox(height: 12),
+      _settingsGroup('إصدار التطبيق والتحديثات', [
+        ListTile(
+          leading: const Icon(Icons.system_update_alt_rounded, color: brandBlue),
+          title: const Text('إصدار التطبيق'),
+          subtitle: const Text('Reward 0.1.0+1'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.refresh_rounded, color: brandBlue),
+          title: const Text('التحقق من التحديثات'),
+          subtitle: const Text('تحقق من توفر إصدار أحدث'),
+          onTap: () => notice('سيتم توصيل التحقق المباشر من التحديثات عند إعداد قناة التحديثات.'),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      _settingsGroup('المساعدة والمعلومات', [
+        _settingsLink(Icons.support_agent_rounded, 'مركز المساعدة',
+          () => _openSupportCenter()),
+        _settingsLink(Icons.privacy_tip_outlined, 'سياسة الخصوصية',
+          () => _openLegalPage('سياسة الخصوصية')),
+        _settingsLink(Icons.description_outlined, 'شروط الاستخدام',
+          () => _openLegalPage('شروط الاستخدام')),
+        _settingsLink(Icons.info_outline_rounded, 'حول Reward',
+          () => _openLegalPage('حول Reward')),
+      ]),
+    ],
+  );
+
+  Widget _settingsGroup(String title, List<Widget> children) => Card(
+    elevation: 0, margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+          child: Text(title, style: const TextStyle(fontWeight: FontWeight.w900))),
+        ...children,
+      ]),
+    ),
+  );
+
+  Widget _settingsLink(IconData icon, String title, VoidCallback onTap) => ListTile(
+    leading: Icon(icon, color: brandBlue), title: Text(title),
+    trailing: const Icon(Icons.chevron_left_rounded), onTap: onTap,
+  );
+
+  Future<void> _chooseAppSetting(String title, List<String> options,
+      String selected, Future<void> Function(String) onSelect) async {
+    String value = selected;
+    await showModalBottomSheet<void>(
+      context: context, showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) =>
+        SafeArea(child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            ...options.map((option) => RadioListTile<String>(
+              value: option, groupValue: value, title: Text(option),
+              onChanged: (next) async {
+                if (next == null) return;
+                setSheetState(() => value = next);
+                Navigator.pop(sheetContext);
+                await onSelect(next);
+              },
+            )),
+          ]),
+        )),
+      ),
+    );
+  }
+
+  Future<void> _openLegalPage(String title) async {
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: Text(title == 'حول Reward'
+        ? 'Reward تطبيق لجمع النقاط من الاستبيانات والعروض والمهام واستبدال المكافآت.'
+        : 'هذه الصفحة تحتاج إلى ربط نص السياسة والشروط المعتمدين قبل عرضهما للمستخدم.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext),
+        child: const Text('إغلاق'))],
+    ));
   }
 
   Future<void> _showAccountSettings() async {
@@ -1741,20 +1909,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ],
     );
 
-    final settingsPage = ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _accountMenuTile(Icons.lock_outline_rounded, 'كلمة المرور والجلسة',
-          'تغيير كلمة المرور وإدارة تسجيل الدخول', _showAccountSettings),
-        _accountMenuTile(Icons.notifications_none_rounded, 'الإشعارات',
-          'عرض الإشعارات وإدارتها', () async {
-            await Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const RewardNotificationsPage(),
-            ));
-            await _loadNotificationCount();
-          }),
-      ],
-    );
+    final settingsPage = _buildAppSettingsPage();
 
     return RefreshIndicator(
       onRefresh: _refreshAccount,
