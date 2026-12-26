@@ -3021,14 +3021,53 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
   }
 
   Future<void> dismissOne(Map<String, dynamic> row) async {
+    final index = notifications.indexWhere((item) => item['id'] == row['id']);
+    if (index < 0) return;
+    setState(() => notifications.removeAt(index));
     try {
       await _saveReceipt(row, dismiss: true);
-      if (mounted) setState(() => notifications.removeWhere((item) => item['id'] == row['id']));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر تنظيف هذا الإشعار.')),
-      );
+      if (mounted) {
+        setState(() {
+          if (!notifications.any((item) => item['id'] == row['id'])) {
+            notifications.insert(index.clamp(0, notifications.length), row);
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر حذف الإشعار. أُعيد إلى القائمة.')),
+        );
+      }
     }
+  }
+
+  Future<void> openNotification(Map<String, dynamic> row) async {
+    await markRead(row);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF223653),
+          title: Text(
+            row['title']?.toString() ?? 'إشعار',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Text(
+              row['body']?.toString() ?? '',
+              style: const TextStyle(color: Color(0xFFD5E0EF), height: 1.6),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إغلاق', style: TextStyle(color: Color(0xFFBBD2F5))),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmAndClear({required bool readOnly}) async {
@@ -3080,21 +3119,32 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
   Widget build(BuildContext context) {
     final unread = notifications.where((row) => !_isRead(row)).length;
 
+    String notificationText(Map<String, dynamic> row) =>
+        '${row['title'] ?? ''} ${row['body'] ?? ''}'
+            .toLowerCase()
+            .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670ـ]'), '');
+
     IconData iconFor(Map<String, dynamic> row) {
-      final value = '${row['title'] ?? ''} ${row['body'] ?? ''}'.toLowerCase();
-      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('reward')) return Icons.card_giftcard_rounded;
-      if (value.contains('مهم') || value.contains('عرض') || value.contains('task') || value.contains('offer')) return Icons.assignment_turned_in_rounded;
-      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('wallet')) return Icons.account_balance_wallet_rounded;
-      if (value.contains('دعم') || value.contains('رسالة') || value.contains('إدار')) return Icons.campaign_rounded;
-      return Icons.notifications_rounded;
+      final value = notificationText(row);
+      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('ربح') || value.contains('reward') || value.contains('point')) return Icons.card_giftcard_rounded;
+      if (value.contains('مهم') || value.contains('عرض') || value.contains('استبيان') || value.contains('استطلاع') || value.contains('task') || value.contains('offer') || value.contains('survey')) return Icons.assignment_turned_in_rounded;
+      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('سحب') || value.contains('شحن') || value.contains('تعبئ') || value.contains('wallet') || value.contains('payment')) return Icons.account_balance_wallet_rounded;
+      if (value.contains('دعم') || value.contains('رسالة') || value.contains('تذكر') || value.contains('شكوى') || value.contains('support') || value.contains('ticket')) return Icons.support_agent_rounded;
+      if (value.contains('امن') || value.contains('حظر') || value.contains('تقييد') || value.contains('تحقق') || value.contains('دخول') || value.contains('security') || value.contains('blocked')) return Icons.shield_rounded;
+      if (value.contains('احال') || value.contains('دعوة') || value.contains('صديق') || value.contains('referral')) return Icons.group_add_rounded;
+      if (value.contains('تحديث') || value.contains('صيان') || value.contains('نظام') || value.contains('update') || value.contains('system')) return Icons.campaign_rounded;
+      return Icons.info_outline_rounded;
     }
 
     Color iconColor(Map<String, dynamic> row) {
-      final value = '${row['title'] ?? ''} ${row['body'] ?? ''}'.toLowerCase();
-      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('reward')) return const Color(0xFF2864C5);
-      if (value.contains('مهم') || value.contains('عرض') || value.contains('task') || value.contains('offer')) return const Color(0xFF16845B);
-      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('wallet')) return const Color(0xFF7053B5);
-      if (value.contains('دعم') || value.contains('رسالة') || value.contains('إدار')) return const Color(0xFFC47A20);
+      final value = notificationText(row);
+      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('ربح') || value.contains('reward') || value.contains('point')) return const Color(0xFF2864C5);
+      if (value.contains('مهم') || value.contains('عرض') || value.contains('استبيان') || value.contains('استطلاع') || value.contains('task') || value.contains('offer') || value.contains('survey')) return const Color(0xFF16845B);
+      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('سحب') || value.contains('شحن') || value.contains('تعبئ') || value.contains('wallet') || value.contains('payment')) return const Color(0xFF7053B5);
+      if (value.contains('دعم') || value.contains('رسالة') || value.contains('تذكر') || value.contains('شكوى') || value.contains('support') || value.contains('ticket')) return const Color(0xFFC47A20);
+      if (value.contains('امن') || value.contains('حظر') || value.contains('تقييد') || value.contains('تحقق') || value.contains('دخول') || value.contains('security') || value.contains('blocked')) return const Color(0xFFB94D55);
+      if (value.contains('احال') || value.contains('دعوة') || value.contains('صديق') || value.contains('referral')) return const Color(0xFF168B8B);
+      if (value.contains('تحديث') || value.contains('صيان') || value.contains('نظام') || value.contains('update') || value.contains('system')) return const Color(0xFF5474A8);
       return const Color(0xFF31577F);
     }
 
@@ -3104,6 +3154,9 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       if (c == const Color(0xFF16845B)) return const Color(0xFFE5F6F0);
       if (c == const Color(0xFF7053B5)) return const Color(0xFFF0ECFF);
       if (c == const Color(0xFFC47A20)) return const Color(0xFFFFF3E5);
+      if (c == const Color(0xFFB94D55)) return const Color(0xFFFFE9EB);
+      if (c == const Color(0xFF168B8B)) return const Color(0xFFE3F7F6);
+      if (c == const Color(0xFF5474A8)) return const Color(0xFFEAF0FA);
       return const Color(0xFFEDF3FA);
     }
 
@@ -3188,7 +3241,23 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                       itemBuilder: (context, index) {
                         final row = notifications[index];
                         final read = _isRead(row);
-                        return AnimatedContainer(
+                        return Dismissible(
+                          key: ValueKey('notification-${row['id']}'),
+                          direction: DismissDirection.horizontal,
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            decoration: BoxDecoration(color: const Color(0xFFB94D55), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                          ),
+                          secondaryBackground: Container(
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            decoration: BoxDecoration(color: const Color(0xFFB94D55), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                          ),
+                          onDismissed: (_) => dismissOne(row),
+                          child: AnimatedContainer(
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
@@ -3205,7 +3274,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                             const SizedBox(width: 8),
                             Expanded(child: InkWell(
                               borderRadius: BorderRadius.circular(7),
-                              onTap: () => markRead(row),
+                              onTap: () => openNotification(row),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                                 Row(children: [
                                   Expanded(child: Text(
@@ -3241,6 +3310,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                               icon: const Icon(Icons.close_rounded, color: Color(0xFF9FB2CD), size: 16),
                             ),
                           ]),
+                          ),
                         );
                       },
                     ),
