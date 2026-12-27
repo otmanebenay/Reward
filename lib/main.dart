@@ -21,9 +21,9 @@ Future<void> main() async {
   );
   runApp(const RewardApp());
 }
-const brandBlue = Color(0xFF0F8B78);
-const brandAccent = Color(0xFFE0A83E);
-const background = Color(0xFFF3F7F5);
+const brandBlue = Color(0xFF168BFF);
+const brandAccent = Color(0xFF5CA9FF);
+const background = Color(0xFFF8F6FC);
 final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 class RewardApp extends StatelessWidget {
@@ -36,13 +36,13 @@ class RewardApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF3F7F5),
+        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.light,
           surface: const Color(0xFFFFFFFF),
           secondary: brandAccent,
-          surfaceContainerHighest: const Color(0xFFE8F1ED),
+          surfaceContainerHighest: const Color(0xFFEAF2FC),
         ),
         cardTheme: const CardThemeData(
           color: Colors.white,
@@ -50,8 +50,8 @@ class RewardApp extends StatelessWidget {
           elevation: 0,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: const Color(0xFFF9FCFA),
-          foregroundColor: Color(0xFF18332E),
+          backgroundColor: const Color(0xFFFFFFFF),
+          foregroundColor: Color(0xFF172033),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
@@ -63,23 +63,23 @@ class RewardApp extends StatelessWidget {
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: const Color(0xFFDCE8E2),
-        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF18332E), displayColor: const Color(0xFF18332E)),
+        dividerColor: const Color(0xFFE3E8F0),
+        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF172033), displayColor: const Color(0xFF172033)),
         inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: const Color(0xFFF3F8F5),
-          labelStyle: const TextStyle(color: Color(0xFF526B63)), 
-          hintStyle: const TextStyle(color: Color(0xFF82968E)), 
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD5E4DC))),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFD5E4DC))),
+          filled: true, fillColor: const Color(0xFFF8FAFD),
+          labelStyle: const TextStyle(color: Color(0xFF596579)), 
+          hintStyle: const TextStyle(color: Color(0xFF8792A3)), 
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE3ED))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE3ED))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
         ),
         navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFFF9FCFA),
-          indicatorColor: const Color(0xFFD8EEE5),
+          backgroundColor: const Color(0xFFFFFFFF),
+          indicatorColor: const Color(0xFFDCEBFA),
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
         ),
         snackBarTheme: SnackBarThemeData(
-          backgroundColor: const Color(0xFF18332E),
+          backgroundColor: const Color(0xFF172033),
           contentTextStyle: const TextStyle(color: Colors.white),
           behavior: SnackBarBehavior.floating,
         ),
@@ -87,49 +87,49 @@ class RewardApp extends StatelessWidget {
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0D1917),
-        canvasColor: const Color(0xFF0D1917),
+        scaffoldBackgroundColor: const Color(0xFF0B1220),
+        canvasColor: const Color(0xFF0B1220),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.dark,
-          surface: const Color(0xFF172824),
-          secondary: const Color(0xFFF0BE5E),
-          surfaceContainerHighest: const Color(0xFF203A34),
+          surface: const Color(0xFF151F30),
+          secondary: const Color(0xFF5CA9FF),
+          surfaceContainerHighest: const Color(0xFF20314A),
         ),
         cardTheme: const CardThemeData(
-          color: Color(0xFF172824),
+          color: Color(0xFF151F30),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF13231F),
-          foregroundColor: Color(0xFFEAF5F0),
+          backgroundColor: Color(0xFF111B2B),
+          foregroundColor: Color(0xFFF3F6FC),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
         dialogTheme: const DialogThemeData(
-          backgroundColor: Color(0xFF1B302B),
+          backgroundColor: Color(0xFF182438),
           surfaceTintColor: Colors.transparent,
         ),
         bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: Color(0xFF1B302B),
+          backgroundColor: Color(0xFF182438),
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: const Color(0xFF2B463E),
-        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFE1EEE8), displayColor: const Color(0xFFF2F8F5)),
+        dividerColor: const Color(0xFF2A3950),
+        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFE7EDF6), displayColor: const Color(0xFFF4F7FC)),
         inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: const Color(0xFF203630),
-          labelStyle: const TextStyle(color: Color(0xFFB9D0C6)), 
-          hintStyle: const TextStyle(color: Color(0xFF8DA99D)), 
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF35564C))),
+          filled: true, fillColor: const Color(0xFF1A2638),
+          labelStyle: const TextStyle(color: Color(0xFFB5C1D2)), 
+          hintStyle: const TextStyle(color: Color(0xFF8797AD)), 
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
         ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9CB5AA)),
+            states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9AA9BD)),
           trackColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? brandBlue.withOpacity(0.35) : const Color(0xFF35564C)),
+            states.contains(WidgetState.selected) ? brandBlue.withOpacity(0.35) : const Color(0xFF34445B)),
         ),
       ),
       home: const HomePage(),
@@ -3385,7 +3385,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       builder: (dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: const Color(0xFF1B302B),
+          backgroundColor: const Color(0xFF182438),
           title: Text(
             row['title']?.toString() ?? 'إشعار',
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
