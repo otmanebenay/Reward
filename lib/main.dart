@@ -1297,7 +1297,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
                       child: Text(unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: const Color(0xFF1C2943), fontSize: 9, fontWeight: FontWeight.w800)),
+                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
                     )),
               ]),
             ),
@@ -2132,12 +2132,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(fullName.isEmpty ? 'مرحباً بك' : fullName,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: const Color(0xFF1C2943),
+                  style: const TextStyle(color: Colors.white,
                     fontSize: 19, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 5),
                 Text(username.isNotEmpty ? '@$username' : email,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: const Color(0xFF1C2943),
+                  style: const TextStyle(color: Colors.white,
                     fontSize: 12, fontWeight: FontWeight.w700)),
                 if (publicId.isNotEmpty) ...[
                   const SizedBox(height: 3),
@@ -2148,7 +2148,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Container(width: 62, height: 62,
                 decoration: BoxDecoration(color: Colors.white.withOpacity(0.18),
                   shape: BoxShape.circle, border: Border.all(color: Colors.white30)),
-                child: const Icon(Icons.person_rounded, color: const Color(0xFF1C2943), size: 36)),
+                child: const Icon(Icons.person_rounded, color: Colors.white, size: 36)),
               const SizedBox(width: 9),
               const Icon(Icons.verified_user_outlined,
                 color: Color(0xFF8CE7FF), size: 27),
@@ -2376,7 +2376,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 15),
                         const Text('كل مهمة تقرّبك لمكافأتك',
-                          style: TextStyle(color: const Color(0xFF1C2943), fontSize: 18, fontWeight: FontWeight.w800),
+                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
                           textAlign: TextAlign.center),
                         const SizedBox(height: 7),
                         Text('اجمع النقاط، وتابع رصيدك، واستمتع بالمزايا',
@@ -2481,7 +2481,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     child: Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 16, color: const Color(0xFF70E8FF)),
       const SizedBox(width: 6),
-      Text(label, style: const TextStyle(color: const Color(0xFF1C2943), fontSize: 11, fontWeight: FontWeight.w700)),
+      Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
     ]),
   );
 
@@ -2671,13 +2671,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Text('POINTS',
-            style: TextStyle(color: const Color(0xFF1C2943), fontSize: 10, fontWeight: FontWeight.w900)),
+            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
         ),
       ]),
       const SizedBox(height: 12),
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Flexible(child: Text('$points',
-          style: const TextStyle(color: const Color(0xFF1C2943), fontSize: 38,
+          style: const TextStyle(color: Colors.white, fontSize: 38,
             height: 1, fontWeight: FontWeight.w900, letterSpacing: 0.3))),
         const Padding(
           padding: EdgeInsets.only(left: 8, bottom: 3),
@@ -2694,7 +2694,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             style: TextStyle(color: Color(0xFFCAD6EF), fontSize: 11)),
           const SizedBox(height: 3),
           Text('$reservedPoints نقطة',
-            style: const TextStyle(color: const Color(0xFF1C2943), fontSize: 14, fontWeight: FontWeight.w800)),
+            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
         ])),
         TextButton.icon(
           onPressed: () => setState(() => tab = 1),
@@ -3411,7 +3411,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
           backgroundColor: const Color(0xFF182438),
           title: Text(
             row['title']?.toString() ?? 'إشعار',
-            style: const TextStyle(color: const Color(0xFF1C2943), fontWeight: FontWeight.w800),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
           ),
           content: SingleChildScrollView(
             child: Text(
@@ -3551,7 +3551,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'إغلاق',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, color: const Color(0xFF1C2943), size: 21),
+                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 21),
               ),
             ]),
           ),
@@ -3647,7 +3647,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                                     margin: const EdgeInsets.only(right: 4),
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                     decoration: BoxDecoration(color: const Color(0xFF315783), borderRadius: BorderRadius.circular(10)),
-                                    child: const Text('جديد', style: TextStyle(color: const Color(0xFF1C2943), fontSize: 8, fontWeight: FontWeight.w700)),
+                                    child: const Text('جديد', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
                                   ),
                                 ]),
                                 const SizedBox(height: 2),
