@@ -3,14 +3,14 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'theme/reward_colors.dart';
-
-RewardPalette _rewardPalette(BuildContext context) => Theme.of(context).extension<RewardPalette>()!;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+
+RewardPalette _rewardPalette(BuildContext context) => Theme.of(context).extension<RewardPalette>()!;
 
 final supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
 final supabasePublishableKey = 'sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS';
