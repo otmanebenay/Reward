@@ -36,13 +36,18 @@ class RewardApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
+        scaffoldBackgroundColor: const Color(0xFFF3F8FF),
         colorScheme: ColorScheme.fromSeed(
           seedColor: brandBlue,
           brightness: Brightness.light,
-          surface: const Color(0xFFFFFFFF),
-          secondary: brandAccent,
-          surfaceContainerHighest: const Color(0xFFEAF2FC),
+          surface: Colors.white,
+          primary: const Color(0xFF087CE5),
+          onPrimary: Colors.white,
+          secondary: const Color(0xFF3D9BFF),
+          onSecondary: Colors.white,
+          surfaceContainerHighest: const Color(0xFFEAF3FF),
+          outline: const Color(0xFFD4E3F5),
+          outlineVariant: const Color(0xFFE0EAF6),
         ),
         cardTheme: const CardThemeData(
           color: Colors.white,
@@ -63,8 +68,66 @@ class RewardApp extends StatelessWidget {
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
         ),
-        dividerColor: const Color(0xFFE3E8F0),
-        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF172033), displayColor: const Color(0xFF172033)),
+        dividerColor: const Color(0xFFDCE7F4),
+        textTheme: ThemeData.light().textTheme.apply(
+          bodyColor: const Color(0xFF172B45),
+          displayColor: const Color(0xFF102A4C),
+        ),
+        iconTheme: const IconThemeData(color: Color(0xFF287FCB)),
+        primaryIconTheme: const IconThemeData(color: Color(0xFF087CE5)),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: Color(0xFF087CE5),
+          foregroundColor: Colors.white,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF087CE5),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF087CE5),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF087CE5),
+            side: const BorderSide(color: Color(0xFFB8D5F5)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        chipTheme: ThemeData.light().chipTheme.copyWith(
+          backgroundColor: const Color(0xFFEAF3FF),
+          selectedColor: const Color(0xFFD5E9FF),
+          side: const BorderSide(color: Color(0xFFD3E4F8)),
+          labelStyle: const TextStyle(color: Color(0xFF174A7E), fontWeight: FontWeight.w700),
+        ),
+        progressIndicatorTheme: const ProgressIndicatorThemeData(
+          color: Color(0xFF087CE5),
+          linearTrackColor: Color(0xFFDCEBFA),
+          circularTrackColor: Color(0xFFDCEBFA),
+        ),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? Colors.white : const Color(0xFF8799AD)),
+          trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? const Color(0xFF168BFF) : const Color(0xFFE3EAF2)),
+        ),
+        checkboxTheme: CheckboxThemeData(
+          fillColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? const Color(0xFF087CE5) : Colors.transparent),
+          side: const BorderSide(color: Color(0xFF91A9C3), width: 1.4),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        ),
+        radioTheme: RadioThemeData(
+          fillColor: WidgetStatePropertyAll(const Color(0xFF087CE5)),
+        ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true, fillColor: const Color(0xFFF8FAFD),
           labelStyle: const TextStyle(color: Color(0xFF596579)), 
@@ -75,11 +138,20 @@ class RewardApp extends StatelessWidget {
         ),
         navigationBarTheme: NavigationBarThemeData(
           backgroundColor: const Color(0xFFFFFFFF),
-          indicatorColor: const Color(0xFFDCEBFA),
-          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700)),
+          indicatorColor: const Color(0xFFD9EBFF),
+          elevation: 0,
+          labelTextStyle: const WidgetStatePropertyAll(
+            TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF174A7E)),
+          ),
+        ),
+        tabBarTheme: const TabBarThemeData(
+          labelColor: Color(0xFF087CE5),
+          unselectedLabelColor: Color(0xFF73859A),
+          indicatorColor: Color(0xFF168BFF),
+          dividerColor: Color(0xFFDCE7F4),
         ),
         snackBarTheme: SnackBarThemeData(
-          backgroundColor: const Color(0xFF172033),
+          backgroundColor: const Color(0xFF174A7E),
           contentTextStyle: const TextStyle(color: Colors.white),
           behavior: SnackBarBehavior.floating,
         ),
