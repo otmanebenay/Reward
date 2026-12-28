@@ -1152,7 +1152,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   context: context,
                   barrierDismissible: true,
                   barrierLabel: 'إغلاق الإشعارات',
-                  barrierColor: Colors.black.withOpacity(0.62),
+                  barrierColor: RewardColors.background.withOpacity(0.62),
                   transitionDuration: const Duration(milliseconds: 320),
                   pageBuilder: (dialogContext, animation, secondaryAnimation) {
                     final size = MediaQuery.of(dialogContext).size;
@@ -1819,7 +1819,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(height: 22),
       FilledButton(
         onPressed: authLoading ? null : saveNewPassword,
-        child: authLoading ? const CircularProgressIndicator(color: Colors.white)
+        child: authLoading ? const CircularProgressIndicator(color: RewardColors.text)
           : const Text('حفظ كلمة المرور الجديدة'),
       ),
     ],
@@ -2023,12 +2023,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(fullName.isEmpty ? 'مرحباً بك' : fullName,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white,
+                  style: const TextStyle(color: RewardColors.onPrimary,
                     fontSize: 19, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 5),
                 Text(username.isNotEmpty ? '@$username' : email,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white,
+                  style: const TextStyle(color: RewardColors.onPrimary,
                     fontSize: 12, fontWeight: FontWeight.w700)),
                 if (publicId.isNotEmpty) ...[
                   const SizedBox(height: 3),
@@ -2039,7 +2039,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Container(width: 62, height: 62,
                 decoration: BoxDecoration(color: RewardColors.onPrimary.withOpacity(0.18),
                   shape: BoxShape.circle, border: Border.all(color: RewardColors.onPrimary.withOpacity(0.30))),
-                child: const Icon(Icons.person_rounded, color: Colors.white, size: 36)),
+                child: const Icon(Icons.person_rounded, color: RewardColors.onPrimary, size: 36)),
               const SizedBox(width: 9),
               const Icon(Icons.verified_user_outlined,
                 color: RewardColors.primary, size: 27),
@@ -2218,7 +2218,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       width: 210, height: 210,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white.withOpacity(0.07), width: 26),
+                        border: Border.all(color: RewardColors.text.withOpacity(0.07), width: 26),
                       ),
                     ),
                   ),
@@ -2248,8 +2248,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           width: 118, height: 118,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white.withOpacity(0.09),
-                            border: Border.all(color: Colors.white.withOpacity(0.22), width: 1.5),
+                            color: RewardColors.text.withOpacity(0.09),
+                            border: Border.all(color: RewardColors.text.withOpacity(0.22), width: 1.5),
                             boxShadow: [
                               BoxShadow(color: RewardColors.reward.withOpacity(0.18), blurRadius: 34),
                             ],
@@ -2260,11 +2260,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 15),
                         const Text('كل مهمة تقرّبك لمكافأتك',
-                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                          style: TextStyle(color: RewardColors.onPrimary, fontSize: 18, fontWeight: FontWeight.w800),
                           textAlign: TextAlign.center),
                         const SizedBox(height: 7),
                         Text('اجمع النقاط، وتابع رصيدك، واستمتع بالمزايا',
-                          style: TextStyle(color: Colors.white.withOpacity(0.72), fontSize: 12),
+                          style: TextStyle(color: RewardColors.onPrimary.withOpacity(0.72), fontSize: 12),
                           textAlign: TextAlign.center),
                       ],
                     ),
@@ -2284,7 +2284,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             const Text(
               'مرحباً بك في Reward',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: RewardColors.text),
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: RewardColors.onPrimary),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -2302,7 +2302,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 }),
                 style: FilledButton.styleFrom(
                   backgroundColor: RewardColors.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: RewardColors.onPrimary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
                   elevation: 0,
                 ),
@@ -2358,23 +2358,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _welcomePill(IconData icon, String label) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
     decoration: BoxDecoration(
-      color: Colors.white.withOpacity(0.12),
+      color: RewardColors.onPrimary.withOpacity(0.12),
       borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: Colors.white.withOpacity(0.18)),
+      border: Border.all(color: RewardColors.onPrimary.withOpacity(0.18)),
     ),
     child: Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(icon, size: 16, color: RewardColors.primary),
       const SizedBox(width: 6),
-      Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+      Text(label, style: const TextStyle(color: RewardColors.onPrimary, fontSize: 11, fontWeight: FontWeight.w700)),
     ]),
   );
 
   Widget _floatingReward(IconData icon, Color color, double size) => Container(
     width: size, height: size,
     decoration: BoxDecoration(
-      color: Colors.white.withOpacity(0.12),
+      color: RewardColors.onPrimary.withOpacity(0.12),
       shape: BoxShape.circle,
-      border: Border.all(color: Colors.white.withOpacity(0.20)),
+      border: Border.all(color: RewardColors.onPrimary.withOpacity(0.20)),
     ),
     child: Icon(icon, color: color, size: size * 0.52),
   );
@@ -2393,7 +2393,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(height: 4),
       Text(
         createAccountMode ? 'إنشاء حساب جديد' : 'مرحباً بعودتك',
-        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: RewardColors.text),
+        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: RewardColors.onPrimary),
       ),
       const SizedBox(height: 8),
       Text(
@@ -2499,7 +2499,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   elevation: 0,
                 ),
                 child: authLoading
-                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: RewardColors.onPrimary))
                     : Text(createAccountMode ? 'إنشاء الحساب' : 'تسجيل الدخول', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
             ),
@@ -2547,17 +2547,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.12),
+            color: RewardColors.onPrimary.withOpacity(0.12),
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Text('POINTS',
-            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+            style: TextStyle(color: RewardColors.onPrimary, fontSize: 10, fontWeight: FontWeight.w900)),
         ),
       ]),
       const SizedBox(height: 12),
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Flexible(child: Text('$points',
-          style: const TextStyle(color: Colors.white, fontSize: 38,
+          style: const TextStyle(color: RewardColors.onPrimary, fontSize: 38,
             height: 1, fontWeight: FontWeight.w900, letterSpacing: 0.3))),
         const Padding(
           padding: EdgeInsets.only(left: 8, bottom: 3),
@@ -2566,7 +2566,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ]),
       const SizedBox(height: 15),
-      Container(height: 1, color: Colors.white.withOpacity(0.16)),
+      Container(height: 1, color: RewardColors.onPrimary.withOpacity(0.16)),
       const SizedBox(height: 12),
       Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2574,11 +2574,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             style: TextStyle(color: RewardColors.muted, fontSize: 11)),
           const SizedBox(height: 3),
           Text('$reservedPoints نقطة',
-            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+            style: const TextStyle(color: RewardColors.onPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
         ])),
         TextButton.icon(
           onPressed: () => setState(() => tab = 1),
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          style: TextButton.styleFrom(foregroundColor: RewardColors.onPrimary),
           icon: const Icon(Icons.arrow_back_rounded, size: 16),
           label: const Text('المحفظة'),
         ),
@@ -2755,7 +2755,7 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
                   border: OutlineInputBorder())),
               const SizedBox(height: 12),
               FilledButton.icon(onPressed: sending ? null : _createTicket,
-                icon: sending ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+                icon: sending ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:RewardColors.onPrimary))
                   : const Icon(Icons.send_rounded),
                 label: Text(widget.initialAppeal ? 'إرسال الطعن' : 'إرسال الطلب')),
             ],
@@ -2867,7 +2867,7 @@ class _SupportTicketDetailPageState extends State<SupportTicketDetailPage> {
               decoration: const InputDecoration(hintText: 'اكتب ردك...', border: OutlineInputBorder()))),
             const SizedBox(width: 8),
             IconButton.filled(onPressed: sending ? null : _sendReply,
-              icon: sending ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+              icon: sending ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:RewardColors.text))
                 : const Icon(Icons.send_rounded)),
           ]))),
       ]),
@@ -3291,7 +3291,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
           backgroundColor: RewardColors.surface,
           title: Text(
             row['title']?.toString() ?? 'إشعار',
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+            style: const TextStyle(color: RewardColors.text, fontWeight: FontWeight.w800),
           ),
           content: SingleChildScrollView(
             child: Text(
@@ -3431,7 +3431,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'إغلاق',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 21),
+                icon: const Icon(Icons.close_rounded, color: RewardColors.text, size: 21),
               ),
             ]),
           ),
@@ -3488,13 +3488,13 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                             alignment: Alignment.centerRight,
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             decoration: BoxDecoration(color: RewardColors.error, borderRadius: BorderRadius.circular(12)),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                            child: const Icon(Icons.delete_outline_rounded, color: RewardColors.text),
                           ),
                           secondaryBackground: Container(
                             alignment: Alignment.centerLeft,
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             decoration: BoxDecoration(color: RewardColors.error, borderRadius: BorderRadius.circular(12)),
-                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                            child: const Icon(Icons.delete_outline_rounded, color: RewardColors.text),
                           ),
                           onDismissed: (_) => dismissOne(row),
                           child: AnimatedContainer(
@@ -3527,7 +3527,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                                     margin: const EdgeInsets.only(right: 4),
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                     decoration: BoxDecoration(color: RewardColors.primary, borderRadius: BorderRadius.circular(10)),
-                                    child: const Text('جديد', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700)),
+                                    child: const Text('جديد', style: TextStyle(color: RewardColors.text, fontSize: 8, fontWeight: FontWeight.w700)),
                                   ),
                                 ]),
                                 const SizedBox(height: 2),
@@ -3768,7 +3768,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           Align(alignment: Alignment.centerLeft, child: FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(88, 32),
               visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 13),
-              backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Colors.white),
+              backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: RewardColors.text),
             onPressed: () => openOffer(item),
             child: const Text('ابدأ العرض', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
           )),
@@ -3928,7 +3928,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                 ? Center(child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.cloud_off_outlined, size: 44, color: Colors.black45),
+                      const Icon(Icons.cloud_off_outlined, size: 44, color: RewardColors.muted),
                       const SizedBox(height: 12),
                       Text(errorMessage!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
