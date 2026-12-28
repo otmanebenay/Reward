@@ -16,6 +16,15 @@ const authRedirectUrl = 'com.otmanebenay.reward://login-callback/';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Restore the saved choice before the first frame. A missing value means
+  // the user has not chosen yet, so the operating-system setting is used.
+  final prefs = await SharedPreferences.getInstance();
+  final savedDarkMode = prefs.getBool('reward_app_dark_mode');
+  rewardThemeMode.value = savedDarkMode == null
+      ? ThemeMode.system
+      : savedDarkMode ? ThemeMode.dark : ThemeMode.light;
+
   await Supabase.initialize(
     url: supabaseUrl,
     publishableKey: supabasePublishableKey,
@@ -25,46 +34,129 @@ Future<void> main() async {
 const brandBlue = RewardColors.primary;
 const brandAccent = RewardColors.primary;
 const background = RewardColors.background;
-final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
 class RewardApp extends StatelessWidget {
   const RewardApp({super.key});
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Reward', debugShowCheckedModeBanner: false, themeMode: ThemeMode.dark,
-    darkTheme: ThemeData(
-      useMaterial3: true, brightness: Brightness.dark,
-      scaffoldBackgroundColor: RewardColors.background,
-      colorScheme: const ColorScheme(
-        brightness: Brightness.dark, primary: RewardColors.primary, onPrimary: RewardColors.onPrimary,
-        secondary: RewardColors.primary, onSecondary: RewardColors.onPrimary,
-        error: RewardColors.error, onError: RewardColors.onPrimary,
-        surface: RewardColors.surface, onSurface: RewardColors.text,
-        surfaceContainerHighest: RewardColors.selected, onSurfaceVariant: RewardColors.muted,
-        outline: RewardColors.outline, outlineVariant: RewardColors.outline,
-        shadow: Colors.black, scrim: Colors.black, inverseSurface: RewardColors.text,
-        onInverseSurface: RewardColors.background, inversePrimary: RewardColors.primary,
-        surfaceTint: Colors.transparent,
-      ),
-      cardTheme: const CardThemeData(color: RewardColors.surface, surfaceTintColor: Colors.transparent, elevation: 0),
-      appBarTheme: const AppBarTheme(backgroundColor: RewardColors.background, foregroundColor: RewardColors.text, surfaceTintColor: Colors.transparent, elevation: 0),
-      dialogTheme: const DialogThemeData(backgroundColor: RewardColors.surface, surfaceTintColor: Colors.transparent),
-      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: RewardColors.surface, surfaceTintColor: Colors.transparent),
-      dividerColor: RewardColors.outline,
-      textTheme: ThemeData.dark().textTheme.apply(bodyColor: RewardColors.text, displayColor: RewardColors.text),
-      iconTheme: const IconThemeData(color: RewardColors.primary),
-      primaryIconTheme: const IconThemeData(color: RewardColors.primary),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary),
-      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary)),
-      elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary)),
-      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: RewardColors.primary, side: const BorderSide(color: RewardColors.primary))),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: RewardColors.primary, linearTrackColor: RewardColors.selected, circularTrackColor: RewardColors.selected),
-      inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: RewardColors.selected, labelStyle: const TextStyle(color: RewardColors.muted), hintStyle: const TextStyle(color: RewardColors.muted)),
-      navigationBarTheme: const NavigationBarThemeData(backgroundColor: RewardColors.surface, indicatorColor: RewardColors.selected, elevation: 0),
-      tabBarTheme: const TabBarThemeData(labelColor: RewardColors.primary, unselectedLabelColor: RewardColors.muted, indicatorColor: RewardColors.primary),
-      snackBarTheme: const SnackBarThemeData(backgroundColor: RewardColors.selected, contentTextStyle: TextStyle(color: RewardColors.text), behavior: SnackBarBehavior.floating),
+
+  ThemeData _darkTheme() => ThemeData(
+    useMaterial3: true, brightness: Brightness.dark,
+    scaffoldBackgroundColor: RewardColors.background,
+    colorScheme: const ColorScheme(
+      brightness: Brightness.dark, primary: RewardColors.primary, onPrimary: RewardColors.onPrimary,
+      secondary: RewardColors.primary, onSecondary: RewardColors.onPrimary,
+      error: RewardColors.error, onError: RewardColors.onPrimary,
+      surface: RewardColors.surface, onSurface: RewardColors.text,
+      surfaceContainerHighest: RewardColors.selected, onSurfaceVariant: RewardColors.muted,
+      outline: RewardColors.outline, outlineVariant: RewardColors.outline,
+      shadow: Colors.black, scrim: Colors.black, inverseSurface: RewardColors.text,
+      onInverseSurface: RewardColors.background, inversePrimary: RewardColors.primary,
+      surfaceTint: Colors.transparent,
     ),
-    home: const HomePage(),
+    cardTheme: const CardThemeData(color: RewardColors.surface, surfaceTintColor: Colors.transparent, elevation: 0),
+    appBarTheme: const AppBarTheme(backgroundColor: RewardColors.background, foregroundColor: RewardColors.text, surfaceTintColor: Colors.transparent, elevation: 0),
+    dialogTheme: const DialogThemeData(backgroundColor: RewardColors.surface, surfaceTintColor: Colors.transparent),
+    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: RewardColors.surface, surfaceTintColor: Colors.transparent),
+    dividerColor: RewardColors.outline,
+    textTheme: ThemeData.dark().textTheme.apply(bodyColor: RewardColors.text, displayColor: RewardColors.text),
+    iconTheme: const IconThemeData(color: RewardColors.primary),
+    primaryIconTheme: const IconThemeData(color: RewardColors.primary),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary)),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: RewardColors.primary, side: const BorderSide(color: RewardColors.primary))),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: RewardColors.primary, linearTrackColor: RewardColors.selected, circularTrackColor: RewardColors.selected),
+    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: RewardColors.selected, labelStyle: const TextStyle(color: RewardColors.muted), hintStyle: const TextStyle(color: RewardColors.muted)),
+    navigationBarTheme: const NavigationBarThemeData(backgroundColor: RewardColors.surface, indicatorColor: RewardColors.selected, elevation: 0),
+    tabBarTheme: const TabBarThemeData(labelColor: RewardColors.primary, unselectedLabelColor: RewardColors.muted, indicatorColor: RewardColors.primary),
+    snackBarTheme: const SnackBarThemeData(backgroundColor: RewardColors.selected, contentTextStyle: TextStyle(color: RewardColors.text), behavior: SnackBarBehavior.floating),
+  );
+
+  ThemeData _lightTheme() {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF007C91),
+      brightness: Brightness.light,
+      surface: const Color(0xFFFFFFFF),
+    ).copyWith(
+      primary: const Color(0xFF007C91),
+      onPrimary: Colors.white,
+      secondary: const Color(0xFF287C8C),
+      error: const Color(0xFFB3261E),
+      surface: const Color(0xFFFFFFFF),
+      onSurface: const Color(0xFF172033),
+      surfaceContainerHighest: const Color(0xFFEAF0F6),
+      onSurfaceVariant: const Color(0xFF536176),
+      outline: const Color(0xFFCAD3DF),
+      outlineVariant: const Color(0xFFD8E0E9),
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: const Color(0xFFF4F7FB),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFFF4F7FB),
+        foregroundColor: Color(0xFF172033),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      cardTheme: const CardThemeData(
+        color: Colors.white, surfaceTintColor: Colors.transparent, elevation: 0,
+      ),
+      dividerColor: const Color(0xFFD8E0E9),
+      iconTheme: const IconThemeData(color: Color(0xFF007C91)),
+      primaryIconTheme: const IconThemeData(color: Color(0xFF007C91)),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        indicatorColor: Color(0xFFD9F2F5),
+        elevation: 0,
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        filled: true,
+        fillColor: Color(0xFFEAF0F6),
+        labelStyle: TextStyle(color: Color(0xFF536176)),
+        hintStyle: TextStyle(color: Color(0xFF536176)),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: Color(0xFF172033),
+        contentTextStyle: TextStyle(color: Colors.white),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: rewardThemeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'Reward',
+      debugShowCheckedModeBanner: false,
+      theme: _lightTheme(),
+      darkTheme: _darkTheme(),
+      themeMode: mode,
+      builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final systemStyle = SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: isDark
+              ? RewardColors.background
+              : const Color(0xFFF4F7FB),
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+          systemNavigationBarDividerColor: isDark
+              ? RewardColors.outline
+              : const Color(0xFFD8E0E9),
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemStyle,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: const HomePage(),
+    ),
   );
 }
 
@@ -715,6 +807,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _setAppDarkModeEnabled(bool value) async {
+    final previous = rewardThemeMode.value;
+    final nextMode = value ? ThemeMode.dark : ThemeMode.light;
+    if (previous == nextMode) return;
+
+    // Apply immediately without replacing the current route or tab.
+    rewardThemeMode.value = nextMode;
+    try {
+      await _saveAppPreference('reward_app_dark_mode', value);
+    } catch (_) {
+      rewardThemeMode.value = previous;
+      if (mounted) notice('تعذر حفظ إعداد المظهر. حاول مرة أخرى.');
+    }
+  }
+
   Future<void> _setAppNotificationsEnabled(bool value) async {
     if (appNotificationSaving || appSettingsLoading || value == appNotificationsEnabled) return;
     final previous = appNotificationsEnabled;
@@ -760,6 +867,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               }
             }),
         ),
+      ]),
+      const SizedBox(height: 12),
+      _settingsGroup('المظهر', [
+        Builder(builder: (context) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return SwitchListTile.adaptive(
+            secondary: Icon(
+              isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: const Text('الوضع الداكن'),
+            subtitle: Text(isDark
+              ? 'الوضع الداكن مفعّل'
+              : 'الوضع الفاتح مفعّل'),
+            value: isDark,
+            onChanged: _setAppDarkModeEnabled,
+          );
+        }),
       ]),
       const SizedBox(height: 12),
       _settingsGroup('إدارة الإشعارات', [
