@@ -1,20 +1,42 @@
 import 'package:flutter/material.dart';
 
-/// Centralized palette for both appearance modes.
-/// The active palette is switched before MaterialApp builds its first frame.
-abstract final class RewardColors {
-  static bool isDark = true;
+@immutable
+class RewardPalette extends ThemeExtension<RewardPalette> {
+  const RewardPalette({
+    required this.background, required this.surface, required this.selected,
+    required this.primary, required this.onPrimary, required this.text,
+    required this.muted, required this.reward, required this.success,
+    required this.reserved, required this.error, required this.outline,
+  });
 
-  static Color get background => isDark ? const Color(0xFF0F1424) : const Color(0xFFF4F7FB);
-  static Color get surface => isDark ? const Color(0xFF1B2740) : const Color(0xFFFFFFFF);
-  static Color get selected => isDark ? const Color(0xFF26344F) : const Color(0xFFEAF0F6);
-  static Color get primary => isDark ? const Color(0xFF00E5FF) : const Color(0xFF007C91);
-  static Color get onPrimary => isDark ? const Color(0xFF0F1424) : const Color(0xFFFFFFFF);
-  static Color get text => isDark ? const Color(0xFFF4F7FB) : const Color(0xFF172033);
-  static Color get muted => isDark ? const Color(0xFFB4C0D6) : const Color(0xFF536176);
-  static Color get reward => isDark ? const Color(0xFFFFD27A) : const Color(0xFF946200);
-  static Color get success => isDark ? const Color(0xFF6EE7A0) : const Color(0xFF147D46);
-  static Color get reserved => isDark ? const Color(0xFFFFB74D) : const Color(0xFF995500);
-  static Color get error => isDark ? const Color(0xFFFF8A80) : const Color(0xFFB3261E);
-  static Color get outline => isDark ? const Color(0xFF40516F) : const Color(0xFFCAD3DF);
+  final Color background, surface, selected, primary, onPrimary, text;
+  final Color muted, reward, success, reserved, error, outline;
+
+  @override
+  RewardPalette copyWith({
+    Color? background, Color? surface, Color? selected, Color? primary,
+    Color? onPrimary, Color? text, Color? muted, Color? reward,
+    Color? success, Color? reserved, Color? error, Color? outline,
+  }) => RewardPalette(
+    background: background ?? this.background, surface: surface ?? this.surface,
+    selected: selected ?? this.selected, primary: primary ?? this.primary,
+    onPrimary: onPrimary ?? this.onPrimary, text: text ?? this.text,
+    muted: muted ?? this.muted, reward: reward ?? this.reward,
+    success: success ?? this.success, reserved: reserved ?? this.reserved,
+    error: error ?? this.error, outline: outline ?? this.outline,
+  );
+
+  @override
+  RewardPalette lerp(ThemeExtension<RewardPalette>? other, double t) {
+    if (other is! RewardPalette) return this;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return RewardPalette(
+      background: mix(background, other.background), surface: mix(surface, other.surface),
+      selected: mix(selected, other.selected), primary: mix(primary, other.primary),
+      onPrimary: mix(onPrimary, other.onPrimary), text: mix(text, other.text),
+      muted: mix(muted, other.muted), reward: mix(reward, other.reward),
+      success: mix(success, other.success), reserved: mix(reserved, other.reserved),
+      error: mix(error, other.error), outline: mix(outline, other.outline),
+    );
+  }
 }
