@@ -189,6 +189,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool referralsLoading = false;
   bool referralLoadFailed = false;
   bool tasksLoading = false;
+  bool tasksLoadFailed = false;
   bool taskSubmitting = false;
   List<Map<String, dynamic>> availableTasks = [];
   final Map<String, Map<String, dynamic>> latestTaskCompletions = {};
@@ -349,13 +350,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .from('wallets')
           .select('available_points,reserved_points')
           .eq('user_id', user.id)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 20));
       final transactions = await client
           .from('wallet_transactions')
           .select('points, transaction_type, description, created_at')
           .eq('user_id', user.id)
           .order('created_at', ascending: false)
-          .limit(100);
+          .limit(100)
+          .timeout(const Duration(seconds: 20));
 
       final restored = transactions.map((row) => Entry.restore(
         (row['description'] as String?)?.isNotEmpty == true
@@ -1038,19 +1041,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       });
       return;
     }
-    if (mounted) setState(() => tasksLoading = true);
+    if (mounted) setState(() { tasksLoading = true; tasksLoadFailed = false; });
     try {
       final client = Supabase.instance.client;
       final taskRows = await client
           .from('tasks')
           .select('id,title_ar,description_ar,task_type,reward_points,daily_limit')
           .eq('is_active', true)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .timeout(const Duration(seconds: 20));
       final completionRows = await client
           .from('task_completions')
           .select('task_id,status,completed_at')
           .eq('user_id', user.id)
-          .order('completed_at', ascending: false);
+          .order('completed_at', ascending: false)
+          .timeout(const Duration(seconds: 20));
       final latest = <String, Map<String, dynamic>>{};
       for (final raw in completionRows) {
         final row = Map<String, dynamic>.from(raw as Map);
@@ -1067,7 +1072,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ..addAll(latest);
       });
     } catch (_) {
-      if (mounted) notice('تعذر تحميل المهام الآن. حاول تحديث الصفحة.');
+      if (mounted) setState(() => tasksLoadFailed = true);
     } finally {
       if (mounted) setState(() => tasksLoading = false);
     }
@@ -1611,6 +1616,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (tasksLoading && visibleTasks.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32),
           child: CircularProgressIndicator()))
+      else if (tasksLoadFailed && visibleTasks.isEmpty)
+        Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
+          child: Padding(padding: const EdgeInsets.all(22), child: Column(children: [
+            Icon(Icons.cloud_off_outlined, size: 40, color: Theme.of(context).colorScheme.error),
+            const SizedBox(height: 10),
+            const Text('تعذر تحميل البيانات. تحقق من الاتصال ثم أعد المحاولة.', textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            FilledButton.icon(onPressed: tasksLoading ? null : () async { await _loadTasks(); rebuild(); },
+              icon: const Icon(Icons.refresh_rounded), label: const Text('إعادة المحاولة')),
+          ])))
       else if (visibleTasks.isEmpty)
         Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
           child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
@@ -3698,7 +3713,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
       final response = await Supabase.instance.client.functions.invoke(
         functionName,
         headers: deviceId == null || deviceId.isEmpty ? {} : {'x-device-id': deviceId},
-      );
+      ).timeout(const Duration(seconds: 25));
       final data = response.data;
       if (response.status != 200 || data is! Map) {
         throw Exception('تعذر جلب البيانات حالياً.');
@@ -3721,6 +3736,8 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
         if (code == 'rate_limited') message = 'تم الوصول إلى حد الطلبات مؤقتاً. حاول بعد قليل.';
       }
       if (mounted) setState(() { errorMessage = message; loading = false; });
+    } on TimeoutException {
+      if (mounted) setState(() { errorMessage = 'استغرق تحميل البيانات وقتاً أطول من المعتاد. تحقق من الإنترنت وحاول مجدداً.'; loading = false; });
     } catch (_) {
       if (mounted) setState(() {
         errorMessage = 'تعذر تحميل البيانات حالياً. تحقق من اتصال الإنترنت وحاول مجدداً.';
