@@ -3631,8 +3631,6 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                           ),
                           onDismissed: (_) => dismissOne(row),
                           child: Container(
-                          duration:  Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
                           padding:  EdgeInsets.symmetric(horizontal: 7, vertical: 6),
                           decoration: BoxDecoration(
                             color: read ? Theme.of(context).colorScheme.surfaceContainerLow : Theme.of(context).colorScheme.surfaceContainerHighest,
