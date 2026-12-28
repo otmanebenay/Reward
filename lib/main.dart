@@ -2284,7 +2284,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             const Text(
               'مرحباً بك في Reward',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: RewardColors.onPrimary),
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: RewardColors.text),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -2540,10 +2540,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Icon(Icons.account_balance_wallet_rounded,
-          color: RewardColors.muted, size: 20),
+          color: RewardColors.onPrimary, size: 20),
         const SizedBox(width: 8),
         const Expanded(child: Text('رصيدك الحالي',
-          style: TextStyle(color: RewardColors.muted, fontWeight: FontWeight.w700))),
+          style: TextStyle(color: RewardColors.onPrimary, fontWeight: FontWeight.w700))),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
@@ -2562,7 +2562,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const Padding(
           padding: EdgeInsets.only(left: 8, bottom: 3),
           child: Text('نقطة',
-            style: TextStyle(color: RewardColors.muted, fontSize: 14, fontWeight: FontWeight.w700)),
+            style: TextStyle(color: RewardColors.onPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
         ),
       ]),
       const SizedBox(height: 15),
@@ -2571,7 +2571,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('النقاط المحجوزة',
-            style: TextStyle(color: RewardColors.muted, fontSize: 11)),
+            style: TextStyle(color: RewardColors.onPrimary, fontSize: 11)),
           const SizedBox(height: 3),
           Text('$reservedPoints نقطة',
             style: const TextStyle(color: RewardColors.onPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
