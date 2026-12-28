@@ -24,7 +24,7 @@ Future<void> main() async {
 const brandBlue = Color(0xFF168BFF);
 const brandAccent = Color(0xFF5CA9FF);
 const background = Color(0xFFF8F6FC);
-final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
 
 class RewardApp extends StatelessWidget {
   const RewardApp({super.key});
@@ -32,7 +32,7 @@ class RewardApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
     valueListenable: rewardThemeMode,
     builder: (context, mode, _) => MaterialApp(
-      title: 'Reward', debugShowCheckedModeBanner: false, themeMode: mode,
+      title: 'Reward', debugShowCheckedModeBanner: false, themeMode: ThemeMode.light,
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
@@ -82,54 +82,6 @@ class RewardApp extends StatelessWidget {
           backgroundColor: const Color(0xFF172033),
           contentTextStyle: const TextStyle(color: Colors.white),
           behavior: SnackBarBehavior.floating,
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B1220),
-        canvasColor: const Color(0xFF0B1220),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: brandBlue,
-          brightness: Brightness.dark,
-          surface: const Color(0xFF151F30),
-          secondary: const Color(0xFF5CA9FF),
-          surfaceContainerHighest: const Color(0xFF20314A),
-        ),
-        cardTheme: const CardThemeData(
-          color: Color(0xFF151F30),
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF111B2B),
-          foregroundColor: Color(0xFFF3F6FC),
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-        ),
-        dialogTheme: const DialogThemeData(
-          backgroundColor: Color(0xFF182438),
-          surfaceTintColor: Colors.transparent,
-        ),
-        bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: Color(0xFF182438),
-          surfaceTintColor: Colors.transparent,
-        ),
-        dividerColor: const Color(0xFF2A3950),
-        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFE7EDF6), displayColor: const Color(0xFFF4F7FC)),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: const Color(0xFF1A2638),
-          labelStyle: const TextStyle(color: Color(0xFFB5C1D2)), 
-          hintStyle: const TextStyle(color: Color(0xFF8797AD)), 
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF34445B))),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: brandBlue, width: 1.5)),
-        ),
-        switchTheme: SwitchThemeData(
-          thumbColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? brandBlue : const Color(0xFF9AA9BD)),
-          trackColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? brandBlue.withOpacity(0.35) : const Color(0xFF34445B)),
         ),
       ),
       home: const HomePage(),
@@ -766,15 +718,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _loadAppPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    final theme = prefs.getString('reward_app_theme') ?? 'داكن';
     if (!mounted) return;
     setState(() {
       appLanguage = prefs.getString('reward_app_language') ?? 'العربية';
       appNotificationsEnabled = prefs.getBool('reward_app_notifications') ?? true;
       appSettingsLoading = false;
     });
-    rewardThemeMode.value = theme == 'فاتح' ? ThemeMode.light
-      : theme == 'تلقائي' ? ThemeMode.system : ThemeMode.dark;
   }
 
   Future<void> _saveAppPreference(String key, Object value) async {
@@ -816,32 +765,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _buildAppSettingsPage() => ListView(
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
     children: [
-      _settingsGroup('المظهر', [
-        ListTile(
-          leading: const Icon(Icons.palette_outlined, color: brandBlue),
-          title: const Text('المظهر'),
-          subtitle: ValueListenableBuilder<ThemeMode>(
-            valueListenable: rewardThemeMode,
-            builder: (_, mode, __) => Text(mode == ThemeMode.light ? 'فاتح'
-              : mode == ThemeMode.system ? 'تلقائي حسب الهاتف' : 'داكن'),
-          ),
-          trailing: const Icon(Icons.chevron_left_rounded),
-          onTap: () => _chooseAppSetting('المظهر', ['فاتح','داكن','تلقائي'],
-            rewardThemeMode.value == ThemeMode.light ? 'فاتح'
-              : rewardThemeMode.value == ThemeMode.system ? 'تلقائي' : 'داكن',
-            (value) async {
-              final previousMode = rewardThemeMode.value;
-              rewardThemeMode.value = value == 'فاتح' ? ThemeMode.light
-                : value == 'تلقائي' ? ThemeMode.system : ThemeMode.dark;
-              try {
-                await _saveAppPreference('reward_app_theme', value);
-              } catch (_) {
-                rewardThemeMode.value = previousMode;
-                if (mounted) notice('تعذر حفظ المظهر. أُعيد الإعداد السابق.');
-              }
-            }),
-        ),
-      ]),
       const SizedBox(height: 12),
       _settingsGroup('اللغة', [
         ListTile(
