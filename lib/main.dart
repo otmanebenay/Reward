@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'theme/reward_colors.dart';
+
+RewardPalette _rewardPalette(BuildContext context) => Theme.of(context).extension<RewardPalette>()!;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,45 +33,40 @@ Future<void> main() async {
   );
   runApp( RewardApp());
 }
-Color get brandBlue => RewardColors.primary;
-Color get brandAccent => RewardColors.primary;
-Color get background => RewardColors.background;
 final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
 class RewardApp extends StatelessWidget {
    RewardApp({super.key});
 
   ThemeData _darkTheme() => ThemeData(
-    useMaterial3: true, brightness: Brightness.dark,
-    scaffoldBackgroundColor: RewardColors.background,
-    colorScheme:  ColorScheme(
-      brightness: Brightness.dark, primary: RewardColors.primary, onPrimary: RewardColors.onPrimary,
-      secondary: RewardColors.primary, onSecondary: RewardColors.onPrimary,
-      error: RewardColors.error, onError: RewardColors.onPrimary,
-      surface: RewardColors.surface, onSurface: RewardColors.text,
-      surfaceContainerHighest: RewardColors.selected, onSurfaceVariant: RewardColors.muted,
-      outline: RewardColors.outline, outlineVariant: RewardColors.outline,
-      shadow: Colors.black, scrim: Colors.black, inverseSurface: RewardColors.text,
-      onInverseSurface: RewardColors.background, inversePrimary: RewardColors.primary,
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorScheme: const ColorScheme(
+      brightness: Brightness.dark,
+      primary: Color(0xFF00E5FF), onPrimary: Color(0xFF0F1424),
+      secondary: Color(0xFF00E5FF), onSecondary: Color(0xFF0F1424),
+      error: Color(0xFFFF8A80), onError: Color(0xFF0F1424),
+      surface: Color(0xFF1B2740), onSurface: Color(0xFFF4F7FB),
+      surfaceContainerHighest: Color(0xFF26344F), onSurfaceVariant: Color(0xFFB4C0D6),
+      outline: Color(0xFF40516F), outlineVariant: Color(0xFF40516F),
+      shadow: Colors.black, scrim: Colors.black, inverseSurface: Color(0xFFF4F7FB),
+      onInverseSurface: Color(0xFF0F1424), inversePrimary: Color(0xFF00E5FF),
       surfaceTint: Colors.transparent,
     ),
-    cardTheme:  CardThemeData(color: RewardColors.surface, surfaceTintColor: Colors.transparent, elevation: 0),
-    appBarTheme:  AppBarTheme(backgroundColor: RewardColors.background, foregroundColor: RewardColors.text, surfaceTintColor: Colors.transparent, elevation: 0),
-    dialogTheme:  DialogThemeData(backgroundColor: RewardColors.surface, surfaceTintColor: Colors.transparent),
-    bottomSheetTheme:  BottomSheetThemeData(backgroundColor: RewardColors.surface, surfaceTintColor: Colors.transparent),
-    dividerColor: RewardColors.outline,
-    textTheme: ThemeData.dark().textTheme.apply(bodyColor: RewardColors.text, displayColor: RewardColors.text),
-    iconTheme:  IconThemeData(color: RewardColors.primary),
-    primaryIconTheme:  IconThemeData(color: RewardColors.primary),
-    floatingActionButtonTheme:  FloatingActionButtonThemeData(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary)),
-    elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(backgroundColor: RewardColors.primary, foregroundColor: RewardColors.onPrimary)),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: RewardColors.primary, side:  BorderSide(color: RewardColors.primary))),
-    progressIndicatorTheme:  ProgressIndicatorThemeData(color: RewardColors.primary, linearTrackColor: RewardColors.selected, circularTrackColor: RewardColors.selected),
-    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: RewardColors.selected, labelStyle:  TextStyle(color: RewardColors.muted), hintStyle:  TextStyle(color: RewardColors.muted)),
-    navigationBarTheme:  NavigationBarThemeData(backgroundColor: RewardColors.surface, indicatorColor: RewardColors.selected, elevation: 0),
-    tabBarTheme:  TabBarThemeData(labelColor: RewardColors.primary, unselectedLabelColor: RewardColors.muted, indicatorColor: RewardColors.primary),
-    snackBarTheme:  SnackBarThemeData(backgroundColor: RewardColors.selected, contentTextStyle: TextStyle(color: RewardColors.text), behavior: SnackBarBehavior.floating),
+    extensions: const [RewardPalette(
+      background: Color(0xFF0F1424), surface: Color(0xFF1B2740),
+      selected: Color(0xFF26344F), primary: Color(0xFF00E5FF),
+      onPrimary: Color(0xFF0F1424), text: Color(0xFFF4F7FB),
+      muted: Color(0xFFB4C0D6), reward: Color(0xFFFFD27A),
+      success: Color(0xFF6EE7A0), reserved: Color(0xFFFFB74D),
+      error: Color(0xFFFF8A80), outline: Color(0xFF40516F),
+    )],
+    scaffoldBackgroundColor: const Color(0xFF0F1424),
+    cardTheme: const CardThemeData(color: Color(0xFF1B2740), surfaceTintColor: Colors.transparent, elevation: 0),
+    appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF0F1424), foregroundColor: Color(0xFFF4F7FB), surfaceTintColor: Colors.transparent, elevation: 0),
+    dividerColor: const Color(0xFF40516F),
+    textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFF4F7FB), displayColor: const Color(0xFFF4F7FB)),
+    iconTheme: const IconThemeData(color: Color(0xFF00E5FF)),
   );
 
   ThemeData _lightTheme() {
@@ -93,6 +90,14 @@ class RewardApp extends StatelessWidget {
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: scheme,
+      extensions: const [RewardPalette(
+        background: Color(0xFFF4F7FB), surface: Colors.white,
+        selected: Color(0xFFEAF0F6), primary: Color(0xFF007C91),
+        onPrimary: Colors.white, text: Color(0xFF172033),
+        muted: Color(0xFF536176), reward: Color(0xFF946200),
+        success: Color(0xFF147D46), reserved: Color(0xFF995500),
+        error: Color(0xFFB3261E), outline: Color(0xFFCAD3DF),
+      )],
       scaffoldBackgroundColor:  Color(0xFFF4F7FB),
       appBarTheme:  AppBarTheme(
         backgroundColor: Color(0xFFF4F7FB),
@@ -129,15 +134,13 @@ class RewardApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
     valueListenable: rewardThemeMode,
     builder: (context, mode, _) {
-      RewardColors.isDark = mode == ThemeMode.dark ||
-          (mode == ThemeMode.system &&
-              WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark);
       return MaterialApp(
       title: 'Reward',
       debugShowCheckedModeBanner: false,
       theme: _lightTheme(),
       darkTheme: _darkTheme(),
       themeMode: mode,
+      themeAnimationDuration: Duration.zero,
       builder: (context, child) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final systemStyle = SystemUiOverlayStyle(
@@ -145,13 +148,13 @@ class RewardApp extends StatelessWidget {
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
           statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
           systemNavigationBarColor: isDark
-              ? RewardColors.background
+              ? Theme.of(context).scaffoldBackgroundColor
               :  Color(0xFFF4F7FB),
           systemNavigationBarIconBrightness: isDark
               ? Brightness.light
               : Brightness.dark,
           systemNavigationBarDividerColor: isDark
-              ? RewardColors.outline
+              ? Theme.of(context).colorScheme.outline
               :  Color(0xFFD8E0E9),
         );
         return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -504,34 +507,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     margin:  EdgeInsets.fromLTRB(12, 4, 12, 8),
     padding:  EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: RewardColors.selected,
-      border: Border.all(color: RewardColors.reserved),
+      color: _rewardPalette(context).selected,
+      border: Border.all(color: _rewardPalette(context).reserved),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
        Row(children: [
-        Icon(Icons.warning_amber_rounded, color: RewardColors.reserved),
+        Icon(Icons.warning_amber_rounded, color: _rewardPalette(context).reserved),
         SizedBox(width: 8),
         Expanded(child: Text('تنبيه: توجد خدمات مقيّدة على حسابك',
-          style: TextStyle(fontWeight: FontWeight.w900, color: RewardColors.reserved))),
+          style: TextStyle(fontWeight: FontWeight.w900, color: _rewardPalette(context).reserved))),
       ]),
        SizedBox(height: 8),
       ...activeServiceRestrictions.map((row) => Padding(
         padding:  EdgeInsets.only(bottom: 6),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('• ' + _serviceLabel(row['service_key']?.toString() ?? ''),
-            style:  TextStyle(fontWeight: FontWeight.w800, color: RewardColors.reserved)),
+            style:  TextStyle(fontWeight: FontWeight.w800, color: _rewardPalette(context).reserved)),
           if ((row['reason']?.toString() ?? '').trim().isNotEmpty)
             Text(row['reason'].toString(),
-              style:  TextStyle(fontSize: 12, color: RewardColors.reserved)),
+              style:  TextStyle(fontSize: 12, color: _rewardPalette(context).reserved)),
           if (row['ends_at'] != null)
             Text('ينتهي التقييد: ' +
               ((DateTime.tryParse(row['ends_at'].toString())?.toLocal().toString().split('.').first) ?? '—'),
-              style:  TextStyle(fontSize: 11, color: RewardColors.reserved)),
+              style:  TextStyle(fontSize: 11, color: _rewardPalette(context).reserved)),
         ]),
       )),
        Text('يمكنك التواصل مع الدعم إذا كنت تعتقد أن هذا الإجراء غير صحيح.',
-        style: TextStyle(fontSize: 11, color: RewardColors.reserved)),
+        style: TextStyle(fontSize: 11, color: _rewardPalette(context).reserved)),
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -571,20 +574,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     margin:  EdgeInsets.fromLTRB(12, 4, 12, 8),
     padding:  EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: RewardColors.selected,
-      border: Border.all(color: RewardColors.reserved),
+      color: _rewardPalette(context).selected,
+      border: Border.all(color: _rewardPalette(context).reserved),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Row(children: [
-       Icon(Icons.account_balance_wallet_outlined, color: RewardColors.reserved),
+       Icon(Icons.account_balance_wallet_outlined, color: _rewardPalette(context).reserved),
        SizedBox(width: 8),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
          Text('⚠️ المحفظة مجمّدة من الإدارة',
-          style: TextStyle(fontWeight: FontWeight.w900, color: RewardColors.reserved)),
+          style: TextStyle(fontWeight: FontWeight.w900, color: _rewardPalette(context).reserved)),
         Text((accountSecurity['wallet_freeze_reason']?.toString().trim().isNotEmpty == true)
           ? accountSecurity['wallet_freeze_reason'].toString()
           : 'عمليات استخدام الرصيد والاستبدال مقيّدة مؤقتاً.',
-          style:  TextStyle(fontSize: 12, color: RewardColors.reserved)),
+          style:  TextStyle(fontSize: 12, color: _rewardPalette(context).reserved)),
       ])),
     ]),
   );
@@ -630,25 +633,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     margin:  EdgeInsets.fromLTRB(12, 10, 12, 8),
     padding:  EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
-      color: RewardColors.selected,
-      border: Border.all(color: RewardColors.reserved),
+      color: _rewardPalette(context).selected,
+      border: Border.all(color: _rewardPalette(context).reserved),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Row(children: [
-       Icon(Icons.gpp_bad_outlined, color: RewardColors.reserved, size: 28),
+       Icon(Icons.gpp_bad_outlined, color: _rewardPalette(context).reserved, size: 28),
        SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-         Text('تم حظر استخدام حسابك', style: TextStyle(fontWeight: FontWeight.w900, color: RewardColors.reserved)),
+         Text('تم حظر استخدام حسابك', style: TextStyle(fontWeight: FontWeight.w900, color: _rewardPalette(context).reserved)),
          SizedBox(height: 3),
         Text('السبب: ' + (accountSecurity['block_reason']?.toString().trim().isNotEmpty == true
           ? accountSecurity['block_reason'].toString() : 'راجع مركز الدعم للمزيد من التفاصيل'),
-          style:  TextStyle(fontSize: 12, color: RewardColors.reserved)),
+          style:  TextStyle(fontSize: 12, color: _rewardPalette(context).reserved)),
          SizedBox(height: 2),
-        Text(_blockExpiryLabel(), style:  TextStyle(fontSize: 11, color: RewardColors.reserved)),
+        Text(_blockExpiryLabel(), style:  TextStyle(fontSize: 11, color: _rewardPalette(context).reserved)),
       ])),
        SizedBox(width: 8),
       FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: RewardColors.reserved, foregroundColor: RewardColors.onPrimary,
+        style: FilledButton.styleFrom(backgroundColor: _rewardPalette(context).reserved, foregroundColor: _rewardPalette(context).onPrimary,
           padding:  EdgeInsets.symmetric(horizontal: 12, vertical: 9)),
         onPressed: () => _openSupportCenter(appeal: true),
         child:  Text('تقديم طعن'),
@@ -859,7 +862,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 12),
       _settingsGroup('اللغة', [
         ListTile(
-          leading:  Icon(Icons.language_rounded, color: brandBlue),
+          leading:  Icon(Icons.language_rounded, color: _rewardPalette(context).primary),
           title:  Text('لغة التطبيق'),
           subtitle: Text(appLanguage),
           trailing:  Icon(Icons.chevron_left_rounded),
@@ -894,7 +897,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 12),
       _settingsGroup('إدارة الإشعارات', [
         SwitchListTile.adaptive(
-          secondary:  Icon(Icons.notifications_active_outlined, color: brandBlue),
+          secondary:  Icon(Icons.notifications_active_outlined, color: _rewardPalette(context).primary),
           title:  Text('إشعارات التطبيق'),
           subtitle: Text(appNotificationsEnabled
             ? 'الإشعارات داخل التطبيق مفعّلة'
@@ -908,7 +911,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 12),
       _settingsGroup('إصدار التطبيق', [
         ListTile(
-          leading:  Icon(Icons.info_outline_rounded, color: brandBlue),
+          leading:  Icon(Icons.info_outline_rounded, color: _rewardPalette(context).primary),
           title:  Text('إصدار التطبيق'),
           subtitle:  Text('Reward 0.1.0+1'),
         ),
@@ -946,7 +949,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   Widget _settingsLink(IconData icon, String title, VoidCallback onTap) => ListTile(
-    leading: Icon(icon, color: brandBlue), title: Text(title),
+    leading: Icon(icon, color: _rewardPalette(context).primary), title: Text(title),
     trailing:  Icon(Icons.chevron_left_rounded), onTap: onTap,
   );
 
@@ -1039,7 +1042,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
                Text('إعدادات الحساب', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ListTile(
-                leading:  Icon(Icons.lock_reset, color: brandBlue),
+                leading:  Icon(Icons.lock_reset, color: _rewardPalette(context).primary),
                 title:  Text('تغيير كلمة المرور'),
                 subtitle:  Text('سنرسل رابطاً آمناً إلى بريدك الإلكتروني'),
                 onTap: () {
@@ -1049,7 +1052,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 },
               ),
               ListTile(
-                leading:  Icon(Icons.logout, color: RewardColors.error),
+                leading:  Icon(Icons.logout, color: _rewardPalette(context).error),
                 title:  Text('تسجيل الخروج'),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -1282,7 +1285,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   context: context,
                   barrierDismissible: true,
                   barrierLabel: 'إغلاق الإشعارات',
-                  barrierColor: RewardColors.background.withOpacity(0.62),
+                  barrierColor: _rewardPalette(context).background.withOpacity(0.62),
                   transitionDuration:  Duration(milliseconds: 320),
                   pageBuilder: (dialogContext, animation, secondaryAnimation) {
                     final size = MediaQuery.of(dialogContext).size;
@@ -1317,11 +1320,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   Positioned(right: -5, top: -5,
                     child: Container(
                       padding:  EdgeInsets.all(3),
-                      decoration:  BoxDecoration(color: RewardColors.error, shape: BoxShape.circle),
+                      decoration:  BoxDecoration(color: _rewardPalette(context).error, shape: BoxShape.circle),
                       constraints:  BoxConstraints(minWidth: 17, minHeight: 17),
                       child: Text(unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
                         textAlign: TextAlign.center,
-                        style:  TextStyle(color: RewardColors.onPrimary, fontSize: 9, fontWeight: FontWeight.w800)),
+                        style:  TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 9, fontWeight: FontWeight.w800)),
                     )),
               ]),
             ),
@@ -1376,16 +1379,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           if (providerEnabled['cpx_research'] == true)
             _homeProviderTile('cpx_research', 'استبيانات مدفوعة',
-              RewardColors.selected, RewardColors.primary, Icons.poll_outlined),
+              _rewardPalette(context).selected, _rewardPalette(context).primary, Icons.poll_outlined),
           if (providerEnabled['cpalead'] == true)
             _homeProviderTile('cpalead', 'عروض CPAlead',
-              RewardColors.selected, RewardColors.success, Icons.card_giftcard_outlined),
+              _rewardPalette(context).selected, _rewardPalette(context).success, Icons.card_giftcard_outlined),
           if (providerEnabled['offerwall'] == true)
             _homeProviderTile('offerwall', 'Offerwall.GG',
-              RewardColors.selected, RewardColors.reserved, Icons.redeem_outlined),
+              _rewardPalette(context).selected, _rewardPalette(context).reserved, Icons.redeem_outlined),
           if (providerEnabled['tplayad'] == true)
             _homeProviderTile('tplayad', 'TPlayAd',
-              RewardColors.surface, RewardColors.primary, Icons.monetization_on_outlined),
+              _rewardPalette(context).surface, _rewardPalette(context).primary, Icons.monetization_on_outlined),
         ],
       ),
        SizedBox(height: 22),
@@ -1550,7 +1553,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return [
         Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
           child: ListTile(
-            leading: Icon(Icons.info_outline, color: brandBlue),
+            leading: Icon(Icons.info_outline, color: _rewardPalette(context).primary),
             title: Text('لا توجد شركات عروض مفعّلة حالياً'),
             subtitle: Text('ستظهر الشركات هنا عندما تفعّلها الإدارة.'),
           )),
@@ -1561,7 +1564,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-          child: Icon(icons[key] ?? Icons.local_offer_outlined, color: brandBlue),
+          child: Icon(icons[key] ?? Icons.local_offer_outlined, color: _rewardPalette(context).primary),
         ),
         title: Text(providerTitles[key] ?? key,
           style:  TextStyle(fontWeight: FontWeight.w800)),
@@ -1661,14 +1664,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       else if (visibleTasks.isEmpty)
         Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
           child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
-            Icon(Icons.assignment_outlined, size: 42, color: brandBlue),
+            Icon(Icons.assignment_outlined, size: 42, color: _rewardPalette(context).primary),
             SizedBox(height: 10),
             Text(challengesOnly ? 'لا توجد تحديات متاحة حالياً' : 'لا توجد مهمات متاحة حالياً',
               style: TextStyle(fontWeight: FontWeight.w700)),
             SizedBox(height: 6),
             Text(challengesOnly ? 'ستظهر التحديات هنا عند تفعيلها.' : 'ستظهر المهمات هنا عند تفعيلها.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: RewardColors.muted)),
+              style: TextStyle(color: _rewardPalette(context).muted)),
           ])))
       else
         ...visibleTasks.map((task) {
@@ -1709,17 +1712,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   Expanded(child: Text(task['title_ar']?.toString() ?? 'مهمة',
                     style:  TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
                   Text('+ ${task['reward_points']} نقطة',
-                    style:  TextStyle(color: RewardColors.success, fontWeight: FontWeight.w800)),
+                    style:  TextStyle(color: _rewardPalette(context).success, fontWeight: FontWeight.w800)),
                 ]),
                  SizedBox(height: 5),
                 Text(task['description_ar']?.toString() ?? typeText,
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                  SizedBox(height: 10),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(typeText, style:  TextStyle(fontSize: 12, color: RewardColors.muted)),
+                  Text(typeText, style:  TextStyle(fontSize: 12, color: _rewardPalette(context).muted)),
                   Text(statusText, style: TextStyle(fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: pending ? RewardColors.reserved : approved ? RewardColors.success : RewardColors.muted)),
+                    color: pending ? _rewardPalette(context).reserved : approved ? _rewardPalette(context).success : _rewardPalette(context).muted)),
                 ]),
                  SizedBox(height: 10),
                 if (canClaim)
@@ -1753,11 +1756,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
      Text('المحفظة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
      SizedBox(height: 16), balanceCard(),  SizedBox(height: 24),
     Card(color: Theme.of(context).colorScheme.surface, elevation: 0, child: Padding(padding:  EdgeInsets.all(16), child: Column(children: [
-      _walletAmountRow('النقاط المتاحة', points, RewardColors.success),
+      _walletAmountRow('النقاط المتاحة', points, _rewardPalette(context).success),
        Divider(),
-      _walletAmountRow('النقاط المحجوزة', reservedPoints, RewardColors.reserved),
+      _walletAmountRow('النقاط المحجوزة', reservedPoints, _rewardPalette(context).reserved),
        Divider(),
-      _walletAmountRow('إجمالي النقاط', points + reservedPoints, brandBlue),
+      _walletAmountRow('إجمالي النقاط', points + reservedPoints, _rewardPalette(context).primary),
     ]))),
      SizedBox(height: 18),
      Text('سجل النقاط', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
@@ -1765,11 +1768,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (entries.isEmpty)
       Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
         child: Padding(padding: EdgeInsets.all(24),
-          child: Column(children: [Icon(Icons.receipt_long, size: 38, color: brandBlue),
+          child: Column(children: [Icon(Icons.receipt_long, size: 38, color: _rewardPalette(context).primary),
             SizedBox(height: 8), Text('لا توجد معاملات بعد')])))
     else
       ...entries.map((e) => Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
-        child: ListTile(leading:  Icon(Icons.add_circle, color: RewardColors.success),
+        child: ListTile(leading:  Icon(Icons.add_circle, color: _rewardPalette(context).success),
           title: Text(e.label),
           subtitle: Text('${e.date.day}/${e.date.month}/${e.date.year}'),
           trailing: Text('+ ${e.amount}')))),
@@ -1933,13 +1936,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     padding:  EdgeInsets.all(24),
     shrinkWrap: true,
     children: [
-       Icon(Icons.lock_reset_rounded, size: 64, color: brandBlue),
+       Icon(Icons.lock_reset_rounded, size: 64, color: _rewardPalette(context).primary),
        SizedBox(height: 18),
        Text('إعادة تعيين كلمة المرور', textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: RewardColors.text)),
+        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: _rewardPalette(context).text)),
        SizedBox(height: 10),
        Text('أدخل كلمة المرور الجديدة لتأمين حسابك.', textAlign: TextAlign.center,
-        style: TextStyle(color: RewardColors.muted)),
+        style: TextStyle(color: _rewardPalette(context).muted)),
        SizedBox(height: 24),
       TextField(controller: newPasswordController, obscureText: true,
         decoration:  InputDecoration(labelText: 'كلمة المرور الجديدة', prefixIcon: Icon(Icons.lock_outline))),
@@ -1949,7 +1952,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 22),
       FilledButton(
         onPressed: authLoading ? null : saveNewPassword,
-        child: authLoading ?  CircularProgressIndicator(color: RewardColors.text)
+        child: authLoading ?  CircularProgressIndicator(color: _rewardPalette(context).text)
           :  Text('حفظ كلمة المرور الجديدة'),
       ),
     ],
@@ -2073,7 +2076,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             padding:  EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                Row(children: [
-                Icon(Icons.card_giftcard_rounded, color: brandBlue),
+                Icon(Icons.card_giftcard_rounded, color: _rewardPalette(context).primary),
                 SizedBox(width: 8),
                 Text('كود دعوة الأصدقاء',
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
@@ -2092,12 +2095,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       await Clipboard.setData(ClipboardData(text: referralCode));
                       if (mounted) notice('تم نسخ كود الإحالة.');
                     },
-                    icon:  Icon(Icons.copy_rounded, color: brandBlue),
+                    icon:  Icon(Icons.copy_rounded, color: _rewardPalette(context).primary),
                   ),
                 ]),
                SizedBox(height: 8),
                Text('مكافأة الدعوة: 20 نقطة لك و15 نقطة للصديق بعد استيفاء الشروط.',
-                style: TextStyle(color: RewardColors.muted, fontSize: 12)),
+                style: TextStyle(color: _rewardPalette(context).muted, fontSize: 12)),
                SizedBox(height: 14),
               FilledButton.icon(onPressed: profileLoading ? null : _inviteFriends,
                 icon:  Icon(Icons.share_rounded), label:  Text('دعوة الأصدقاء')),
@@ -2112,7 +2115,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
            LinearProgressIndicator(minHeight: 2)
         else if (referralLoadFailed)
           Card(color: Theme.of(context).colorScheme.surface, elevation: 0, child: ListTile(
-            leading:  Icon(Icons.error_outline, color: RewardColors.error),
+            leading:  Icon(Icons.error_outline, color: _rewardPalette(context).error),
             title:  Text('تعذر تحميل الإحالات'),
             trailing: IconButton(onPressed: _loadReferralStats,
               icon:  Icon(Icons.refresh_rounded)),
@@ -2131,7 +2134,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (myReferrals.isEmpty)
              Padding(padding: EdgeInsets.only(top: 14),
               child: Text('لا توجد إحالات حتى الآن.',
-                textAlign: TextAlign.center, style: TextStyle(color: RewardColors.muted))),
+                textAlign: TextAlign.center, style: TextStyle(color: _rewardPalette(context).muted))),
         ],
       ],
     );
@@ -2146,42 +2149,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Container(
             padding:  EdgeInsets.symmetric(horizontal: 17, vertical: 18),
             decoration: BoxDecoration(
-              color: RewardColors.primary,
+              color: _rewardPalette(context).primary,
               borderRadius: BorderRadius.circular(24),
             ),
             child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(fullName.isEmpty ? 'مرحباً بك' : fullName,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style:  TextStyle(color: RewardColors.onPrimary,
+                  style:  TextStyle(color: _rewardPalette(context).onPrimary,
                     fontSize: 19, fontWeight: FontWeight.w900)),
                  SizedBox(height: 5),
                 Text(username.isNotEmpty ? '@$username' : email,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style:  TextStyle(color: RewardColors.onPrimary,
+                  style:  TextStyle(color: _rewardPalette(context).onPrimary,
                     fontSize: 12, fontWeight: FontWeight.w700)),
                 if (publicId.isNotEmpty) ...[
                    SizedBox(height: 3),
-                  Text(publicId, style:  TextStyle(color: RewardColors.onPrimary, fontSize: 11)),
+                  Text(publicId, style:  TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 11)),
                 ],
               ])),
                SizedBox(width: 12),
               Container(width: 62, height: 62,
-                decoration: BoxDecoration(color: RewardColors.onPrimary.withOpacity(0.18),
-                  shape: BoxShape.circle, border: Border.all(color: RewardColors.onPrimary.withOpacity(0.30))),
-                child:  Icon(Icons.person_rounded, color: RewardColors.onPrimary, size: 36)),
+                decoration: BoxDecoration(color: _rewardPalette(context).onPrimary.withOpacity(0.18),
+                  shape: BoxShape.circle, border: Border.all(color: _rewardPalette(context).onPrimary.withOpacity(0.30))),
+                child:  Icon(Icons.person_rounded, color: _rewardPalette(context).onPrimary, size: 36)),
                SizedBox(width: 9),
                Icon(Icons.verified_user_outlined,
-                color: RewardColors.primary, size: 27),
+                color: _rewardPalette(context).primary, size: 27),
             ]),
           ),
            SizedBox(height: 14),
           Card(
-            color: RewardColors.surface,
+            color: _rewardPalette(context).surface,
             elevation: 0, margin: EdgeInsets.zero,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: _isAccountBlocked
-                ? RewardColors.error : RewardColors.primary)),
+                ? _rewardPalette(context).error : _rewardPalette(context).primary)),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => showDialog<void>(
@@ -2215,7 +2218,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 child: Row(children: [
                   Icon(Icons.shield_moon_outlined,
                     color: _isAccountBlocked ? Theme.of(context).colorScheme.onErrorContainer
-                      : RewardColors.primary, size: 28),
+                      : _rewardPalette(context).primary, size: 28),
                    SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -2228,7 +2231,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   Text(_isAccountBlocked ? 'مقيّد'
                     : accountSecurityLoading ? 'جارٍ التحقق' : 'نشط',
                     style: TextStyle(
-                      color: _isAccountBlocked ? RewardColors.error : RewardColors.success,
+                      color: _isAccountBlocked ? _rewardPalette(context).error : _rewardPalette(context).success,
                       fontWeight: FontWeight.w900, fontSize: 12)),
                    SizedBox(width: 4),
                   Icon(Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -2252,8 +2255,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
            SizedBox(height: 12),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
-              foregroundColor: RewardColors.error,
-              side:  BorderSide(color: RewardColors.error),
+              foregroundColor: _rewardPalette(context).error,
+              side:  BorderSide(color: _rewardPalette(context).error),
               padding:  EdgeInsets.symmetric(vertical: 13),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
@@ -2274,7 +2277,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       borderRadius: BorderRadius.circular(14),
     ),
     child: Row(children: [
-      Icon(icon, color: brandBlue, size: 20),
+      Icon(icon, color: _rewardPalette(context).primary, size: 20),
        SizedBox(width: 8),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('$value', style:  TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
@@ -2286,7 +2289,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _profileInfoRow(IconData icon, String label, String value) => Padding(
     padding:  EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     child: Row(children: [
-      Icon(icon, color: brandBlue, size: 20),
+      Icon(icon, color: _rewardPalette(context).primary, size: 20),
        SizedBox(width: 12),
       Expanded(child: Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13))),
        SizedBox(width: 8),
@@ -2310,17 +2313,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: RewardColors.primary,
+                    color: _rewardPalette(context).primary,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   alignment: Alignment.center,
                   child:  Text('R', style: TextStyle(
-                    color: RewardColors.onPrimary, fontSize: 26, fontWeight: FontWeight.w900,
+                    color: _rewardPalette(context).onPrimary, fontSize: 26, fontWeight: FontWeight.w900,
                   )),
                 ),
                  SizedBox(width: 10),
                  Text('REWARD', style: TextStyle(
-                  color: RewardColors.text, fontSize: 21, fontWeight: FontWeight.w900,
+                  color: _rewardPalette(context).text, fontSize: 21, fontWeight: FontWeight.w900,
                   letterSpacing: 2,
                 )),
               ],
@@ -2329,11 +2332,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             Container(
               height: compact ? 330 : 390,
               decoration: BoxDecoration(
-                color: RewardColors.primary,
+                color: _rewardPalette(context).primary,
                 borderRadius: BorderRadius.circular(34),
                 boxShadow: [
                   BoxShadow(
-                    color: RewardColors.primary.withOpacity(0.22),
+                    color: _rewardPalette(context).primary.withOpacity(0.22),
                     blurRadius: 30,
                     offset:  Offset(0, 16),
                   ),
@@ -2348,7 +2351,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       width: 210, height: 210,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: RewardColors.text.withOpacity(0.07), width: 26),
+                        border: Border.all(color: _rewardPalette(context).text.withOpacity(0.07), width: 26),
                       ),
                     ),
                   ),
@@ -2358,7 +2361,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       width: 220, height: 220,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: RewardColors.reward.withOpacity(0.10),
+                        color: _rewardPalette(context).reward.withOpacity(0.10),
                       ),
                     ),
                   ),
@@ -2368,7 +2371,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   Positioned(
                     top: 82, left: 24,
-                    child: _floatingReward(Icons.stars_rounded, RewardColors.reward, 54),
+                    child: _floatingReward(Icons.stars_rounded, _rewardPalette(context).reward, 54),
                   ),
                   Positioned(
                     top: 136, right: 0, left: 0,
@@ -2378,23 +2381,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           width: 118, height: 118,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: RewardColors.text.withOpacity(0.09),
-                            border: Border.all(color: RewardColors.text.withOpacity(0.22), width: 1.5),
+                            color: _rewardPalette(context).text.withOpacity(0.09),
+                            border: Border.all(color: _rewardPalette(context).text.withOpacity(0.22), width: 1.5),
                             boxShadow: [
-                              BoxShadow(color: RewardColors.reward.withOpacity(0.18), blurRadius: 34),
+                              BoxShadow(color: _rewardPalette(context).reward.withOpacity(0.18), blurRadius: 34),
                             ],
                           ),
                           child:  Center(
-                            child: Icon(Icons.workspace_premium_rounded, size: 66, color: RewardColors.reward),
+                            child: Icon(Icons.workspace_premium_rounded, size: 66, color: _rewardPalette(context).reward),
                           ),
                         ),
                          SizedBox(height: 15),
                          Text('كل مهمة تقرّبك لمكافأتك',
-                          style: TextStyle(color: RewardColors.onPrimary, fontSize: 18, fontWeight: FontWeight.w800),
+                          style: TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 18, fontWeight: FontWeight.w800),
                           textAlign: TextAlign.center),
                          SizedBox(height: 7),
                         Text('اجمع النقاط، وتابع رصيدك، واستمتع بالمزايا',
-                          style: TextStyle(color: RewardColors.onPrimary.withOpacity(0.72), fontSize: 12),
+                          style: TextStyle(color: _rewardPalette(context).onPrimary.withOpacity(0.72), fontSize: 12),
                           textAlign: TextAlign.center),
                       ],
                     ),
@@ -2405,7 +2408,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   Positioned(
                     bottom: 24, left: 24,
-                    child: _floatingReward(Icons.auto_awesome_rounded, RewardColors.success, 42),
+                    child: _floatingReward(Icons.auto_awesome_rounded, _rewardPalette(context).success, 42),
                   ),
                 ],
               ),
@@ -2414,13 +2417,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
              Text(
               'مرحباً بك في Reward',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: RewardColors.text),
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: _rewardPalette(context).text),
             ),
              SizedBox(height: 8),
              Text(
               'ابدأ رحلتك واجعل إنجازاتك تستحق المكافأة',
               textAlign: TextAlign.center,
-              style: TextStyle(color: RewardColors.muted, fontSize: 14),
+              style: TextStyle(color: _rewardPalette(context).muted, fontSize: 14),
             ),
              SizedBox(height: 22),
             SizedBox(
@@ -2431,8 +2434,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   authChoiceSelected = true;
                 }),
                 style: FilledButton.styleFrom(
-                  backgroundColor: RewardColors.primary,
-                  foregroundColor: RewardColors.onPrimary,
+                  backgroundColor: _rewardPalette(context).primary,
+                  foregroundColor: _rewardPalette(context).onPrimary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
                   elevation: 0,
                 ),
@@ -2456,9 +2459,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 }),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Theme.of(context).colorScheme.primary,
-                  side:  BorderSide(color: RewardColors.primary, width: 1.4),
+                  side:  BorderSide(color: _rewardPalette(context).primary, width: 1.4),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
-                  backgroundColor: RewardColors.surface,
+                  backgroundColor: _rewardPalette(context).surface,
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -2474,9 +2477,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children:  [
-                Icon(Icons.shield_outlined, size: 15, color: RewardColors.muted),
+                Icon(Icons.shield_outlined, size: 15, color: _rewardPalette(context).muted),
                 SizedBox(width: 6),
-                Text('تجربة بسيطة وآمنة للبدء', style: TextStyle(color: RewardColors.muted, fontSize: 12)),
+                Text('تجربة بسيطة وآمنة للبدء', style: TextStyle(color: _rewardPalette(context).muted, fontSize: 12)),
               ],
             ),
           ],
@@ -2488,23 +2491,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _welcomePill(IconData icon, String label) => Container(
     padding:  EdgeInsets.symmetric(horizontal: 12, vertical: 9),
     decoration: BoxDecoration(
-      color: RewardColors.onPrimary.withOpacity(0.12),
+      color: _rewardPalette(context).onPrimary.withOpacity(0.12),
       borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: RewardColors.onPrimary.withOpacity(0.18)),
+      border: Border.all(color: _rewardPalette(context).onPrimary.withOpacity(0.18)),
     ),
     child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 16, color: RewardColors.primary),
+      Icon(icon, size: 16, color: _rewardPalette(context).primary),
        SizedBox(width: 6),
-      Text(label, style:  TextStyle(color: RewardColors.onPrimary, fontSize: 11, fontWeight: FontWeight.w700)),
+      Text(label, style:  TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 11, fontWeight: FontWeight.w700)),
     ]),
   );
 
   Widget _floatingReward(IconData icon, Color color, double size) => Container(
     width: size, height: size,
     decoration: BoxDecoration(
-      color: RewardColors.onPrimary.withOpacity(0.12),
+      color: _rewardPalette(context).onPrimary.withOpacity(0.12),
       shape: BoxShape.circle,
-      border: Border.all(color: RewardColors.onPrimary.withOpacity(0.20)),
+      border: Border.all(color: _rewardPalette(context).onPrimary.withOpacity(0.20)),
     ),
     child: Icon(icon, color: color, size: size * 0.52),
   );
@@ -2523,7 +2526,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 4),
       Text(
         createAccountMode ? 'إنشاء حساب جديد' : 'مرحباً بعودتك',
-        style:  TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: RewardColors.onPrimary),
+        style:  TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: _rewardPalette(context).onPrimary),
       ),
        SizedBox(height: 8),
       Text(
@@ -2537,7 +2540,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(26),
           boxShadow: [
-            BoxShadow(color: RewardColors.surface.withOpacity(0.06), blurRadius: 24, offset:  Offset(0, 8)),
+            BoxShadow(color: _rewardPalette(context).surface.withOpacity(0.06), blurRadius: 24, offset:  Offset(0, 8)),
           ],
         ),
         child: Column(
@@ -2624,12 +2627,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: FilledButton(
                 onPressed: authLoading ? null : authenticate,
                 style: FilledButton.styleFrom(
-                  backgroundColor: RewardColors.primary,
+                  backgroundColor: _rewardPalette(context).primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   elevation: 0,
                 ),
                 child: authLoading
-                    ?  SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: RewardColors.onPrimary))
+                    ?  SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: _rewardPalette(context).onPrimary))
                     : Text(createAccountMode ? 'إنشاء الحساب' : 'تسجيل الدخول', style:  TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
             ),
@@ -2660,55 +2663,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget balanceCard() => Container(
     padding:  EdgeInsets.fromLTRB(20, 18, 20, 16),
     decoration: BoxDecoration(
-      color: RewardColors.primary,
+      color: _rewardPalette(context).primary,
       borderRadius: BorderRadius.circular(22),
       boxShadow: [
-        BoxShadow(color: RewardColors.selected.withOpacity(0.14),
+        BoxShadow(color: _rewardPalette(context).selected.withOpacity(0.14),
           blurRadius: 18, offset:  Offset(0, 8)),
       ],
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
          Icon(Icons.account_balance_wallet_rounded,
-          color: RewardColors.onPrimary, size: 20),
+          color: _rewardPalette(context).onPrimary, size: 20),
          SizedBox(width: 8),
          Expanded(child: Text('رصيدك الحالي',
-          style: TextStyle(color: RewardColors.onPrimary, fontWeight: FontWeight.w700))),
+          style: TextStyle(color: _rewardPalette(context).onPrimary, fontWeight: FontWeight.w700))),
         Container(
           padding:  EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: RewardColors.onPrimary.withOpacity(0.12),
+            color: _rewardPalette(context).onPrimary.withOpacity(0.12),
             borderRadius: BorderRadius.circular(20),
           ),
           child:  Text('POINTS',
-            style: TextStyle(color: RewardColors.onPrimary, fontSize: 10, fontWeight: FontWeight.w900)),
+            style: TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 10, fontWeight: FontWeight.w900)),
         ),
       ]),
        SizedBox(height: 12),
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Flexible(child: Text('$points',
-          style:  TextStyle(color: RewardColors.onPrimary, fontSize: 38,
+          style:  TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 38,
             height: 1, fontWeight: FontWeight.w900, letterSpacing: 0.3))),
          Padding(
           padding: EdgeInsets.only(left: 8, bottom: 3),
           child: Text('نقطة',
-            style: TextStyle(color: RewardColors.onPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
+            style: TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
         ),
       ]),
        SizedBox(height: 15),
-      Container(height: 1, color: RewardColors.onPrimary.withOpacity(0.16)),
+      Container(height: 1, color: _rewardPalette(context).onPrimary.withOpacity(0.16)),
        SizedBox(height: 12),
       Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
            Text('النقاط المحجوزة',
-            style: TextStyle(color: RewardColors.onPrimary, fontSize: 11)),
+            style: TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 11)),
            SizedBox(height: 3),
           Text('$reservedPoints نقطة',
-            style:  TextStyle(color: RewardColors.onPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
+            style:  TextStyle(color: _rewardPalette(context).onPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
         ])),
         TextButton.icon(
           onPressed: () => setState(() => tab = 1),
-          style: TextButton.styleFrom(foregroundColor: RewardColors.onPrimary),
+          style: TextButton.styleFrom(foregroundColor: _rewardPalette(context).onPrimary),
           icon:  Icon(Icons.arrow_back_rounded, size: 16),
           label:  Text('المحفظة'),
         ),
@@ -2719,9 +2722,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget taskCard(IconData icon, String title, String subtitle) => Card(color: Theme.of(context).colorScheme.surface, elevation: 0,
     child: Padding(padding:  EdgeInsets.all(14), child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: brandBlue, size: 34),  SizedBox(height: 10),
+        Icon(icon, color: _rewardPalette(context).primary, size: 34),  SizedBox(height: 10),
         Text(title, style:  TextStyle(fontWeight: FontWeight.w800)),
-        Text(subtitle, style:  TextStyle(color: RewardColors.muted, fontSize: 12)),
+        Text(subtitle, style:  TextStyle(color: _rewardPalette(context).muted, fontSize: 12)),
       ])),
   );
 }
@@ -2866,7 +2869,7 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
       appBar: AppBar(title:  Text('مركز الدعم')),
       body: ListView(padding:  EdgeInsets.all(16), children: [
         if (widget.initialAppeal && existingAppeal)
-          Card(color: RewardColors.selected, child:  Padding(
+          Card(color: _rewardPalette(context).selected, child:  Padding(
             padding: EdgeInsets.all(14),
             child: Text('لديك طعن مفتوح بالفعل. افتح التذكرة من القائمة لمتابعة الردود.'),
           )),
@@ -2885,7 +2888,7 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
                   border: OutlineInputBorder())),
                SizedBox(height: 12),
               FilledButton.icon(onPressed: sending ? null : _createTicket,
-                icon: sending ?  SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:RewardColors.onPrimary))
+                icon: sending ?  SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:_rewardPalette(context).onPrimary))
                   :  Icon(Icons.send_rounded),
                 label: Text(widget.initialAppeal ? 'إرسال الطعن' : 'إرسال الطلب')),
             ],
@@ -2903,7 +2906,7 @@ class _SupportCenterPageState extends State<SupportCenterPage> {
         ...tickets.map((ticket) => Card(color: Theme.of(context).colorScheme.surface,
           child: ListTile(
             leading: Icon(ticket['subject'] == 'طعن في حظر الحساب' ? Icons.gpp_bad_outlined : Icons.support_agent,
-              color: brandBlue),
+              color: _rewardPalette(context).primary),
             title: Text(ticket['subject']?.toString() ?? 'طلب دعم'),
             subtitle: Text(_statusLabel(ticket['status']?.toString()) + ' • ' +
               (DateTime.tryParse(ticket['created_at']?.toString() ?? '')?.toLocal().toString().split('.').first ?? '')),
@@ -2979,7 +2982,7 @@ class _SupportTicketDetailPageState extends State<SupportTicketDetailPage> {
                 margin:  EdgeInsets.symmetric(vertical: 5),
                 padding:  EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isUser ? RewardColors.selected : RewardColors.selected,
+                  color: isUser ? _rewardPalette(context).selected : _rewardPalette(context).selected,
                   borderRadius: BorderRadius.circular(12)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(isUser ? 'أنت' : 'الدعم', style:  TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
@@ -2987,7 +2990,7 @@ class _SupportTicketDetailPageState extends State<SupportTicketDetailPage> {
                   Text(m['body']?.toString() ?? ''),
                    SizedBox(height: 4),
                   Text(DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal().toString().split('.').first ?? '',
-                    style:  TextStyle(fontSize: 10, color: RewardColors.muted)),
+                    style:  TextStyle(fontSize: 10, color: _rewardPalette(context).muted)),
                 ]),
               ));
           }).toList())),
@@ -2997,7 +3000,7 @@ class _SupportTicketDetailPageState extends State<SupportTicketDetailPage> {
               decoration:  InputDecoration(hintText: 'اكتب ردك...', border: OutlineInputBorder()))),
              SizedBox(width: 8),
             IconButton.filled(onPressed: sending ? null : _sendReply,
-              icon: sending ?  SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:RewardColors.text))
+              icon: sending ?  SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:_rewardPalette(context).text))
                 :  Icon(Icons.send_rounded)),
           ]))),
       ]),
@@ -3110,7 +3113,7 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                       Icon(Icons.wifi_off, size: 40, color: brandBlue),
+                       Icon(Icons.wifi_off, size: 40, color: _rewardPalette(context).primary),
                        SizedBox(height: 10),
                        Text(
                         'تعذر تحميل صفحة العروض. تحقق من اتصال الإنترنت ثم أعد المحاولة.',
@@ -3218,7 +3221,7 @@ class _TopUpPageState extends State<TopUpPage> {
            SizedBox(height:12),
           Text('التكلفة: '+(amount*100).toString()+' نقطة. الحد الأدنى للطلب 500 نقطة، ويُحجز الرصيد عند الإرسال ويُعاد عند الإلغاء أو الرفض.'),
            SizedBox(height: 8),
-           Text('شروط الصرف: طلب واحد كل 48 ساعة، وتتم مراجعة الطلب خلال مدة تصل إلى 48 ساعة.', style: TextStyle(color: RewardColors.muted, fontSize: 12)),
+           Text('شروط الصرف: طلب واحد كل 48 ساعة، وتتم مراجعة الطلب خلال مدة تصل إلى 48 ساعة.', style: TextStyle(color: _rewardPalette(context).muted, fontSize: 12)),
            SizedBox(height:14),
           FilledButton(onPressed:loading?null:submit,child:loading? CircularProgressIndicator(): Text('إرسال الطلب')),
         ]))),
@@ -3292,7 +3295,7 @@ class PrototypeNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>  Text(
     'تنبيه: هذه نسخة تجريبية. نقاط الاختبار تُحفظ محلياً على هذا الهاتف فقط، ولا يمكن استبدالها برصيد هاتف أو نقلها إلى حساب.',
-    textAlign: TextAlign.center, style: TextStyle(color: RewardColors.muted, fontSize: 11));
+    textAlign: TextAlign.center, style: TextStyle(color: _rewardPalette(context).muted, fontSize: 11));
 }
 
 
@@ -3418,21 +3421,21 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
       builder: (dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: RewardColors.surface,
+          backgroundColor: _rewardPalette(context).surface,
           title: Text(
             row['title']?.toString() ?? 'إشعار',
-            style:  TextStyle(color: RewardColors.text, fontWeight: FontWeight.w800),
+            style:  TextStyle(color: _rewardPalette(context).text, fontWeight: FontWeight.w800),
           ),
           content: SingleChildScrollView(
             child: Text(
               row['body']?.toString() ?? '',
-              style:  TextStyle(color: RewardColors.muted, height: 1.6),
+              style:  TextStyle(color: _rewardPalette(context).muted, height: 1.6),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child:  Text('إغلاق', style: TextStyle(color: RewardColors.primary)),
+              child:  Text('إغلاق', style: TextStyle(color: _rewardPalette(context).primary)),
             ),
           ],
         ),
@@ -3508,26 +3511,26 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
 
     Color iconColor(Map<String, dynamic> row) {
       final value = notificationText(row);
-      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('ربح') || value.contains('reward') || value.contains('point')) return RewardColors.primary;
-      if (value.contains('مهم') || value.contains('عرض') || value.contains('استبيان') || value.contains('استطلاع') || value.contains('task') || value.contains('offer') || value.contains('survey')) return RewardColors.success;
-      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('سحب') || value.contains('شحن') || value.contains('تعبئ') || value.contains('wallet') || value.contains('payment')) return RewardColors.primary;
-      if (value.contains('دعم') || value.contains('رسالة') || value.contains('تذكر') || value.contains('شكوى') || value.contains('support') || value.contains('ticket')) return RewardColors.reserved;
-      if (value.contains('امن') || value.contains('حظر') || value.contains('تقييد') || value.contains('تحقق') || value.contains('دخول') || value.contains('security') || value.contains('blocked')) return RewardColors.error;
-      if (value.contains('احال') || value.contains('دعوة') || value.contains('صديق') || value.contains('referral')) return RewardColors.primary;
-      if (value.contains('تحديث') || value.contains('صيان') || value.contains('نظام') || value.contains('update') || value.contains('system')) return RewardColors.primary;
-      return RewardColors.primary;
+      if (value.contains('مكاف') || value.contains('نقاط') || value.contains('ربح') || value.contains('reward') || value.contains('point')) return _rewardPalette(context).primary;
+      if (value.contains('مهم') || value.contains('عرض') || value.contains('استبيان') || value.contains('استطلاع') || value.contains('task') || value.contains('offer') || value.contains('survey')) return _rewardPalette(context).success;
+      if (value.contains('محفظ') || value.contains('رصيد') || value.contains('سحب') || value.contains('شحن') || value.contains('تعبئ') || value.contains('wallet') || value.contains('payment')) return _rewardPalette(context).primary;
+      if (value.contains('دعم') || value.contains('رسالة') || value.contains('تذكر') || value.contains('شكوى') || value.contains('support') || value.contains('ticket')) return _rewardPalette(context).reserved;
+      if (value.contains('امن') || value.contains('حظر') || value.contains('تقييد') || value.contains('تحقق') || value.contains('دخول') || value.contains('security') || value.contains('blocked')) return _rewardPalette(context).error;
+      if (value.contains('احال') || value.contains('دعوة') || value.contains('صديق') || value.contains('referral')) return _rewardPalette(context).primary;
+      if (value.contains('تحديث') || value.contains('صيان') || value.contains('نظام') || value.contains('update') || value.contains('system')) return _rewardPalette(context).primary;
+      return _rewardPalette(context).primary;
     }
 
     Color iconBackground(Map<String, dynamic> row) {
       final c = iconColor(row);
-      if (c == RewardColors.primary) return RewardColors.selected;
-      if (c == RewardColors.success) return RewardColors.selected;
-      if (c == RewardColors.primary) return RewardColors.selected;
-      if (c == RewardColors.reserved) return RewardColors.selected;
-      if (c == RewardColors.error) return RewardColors.selected;
-      if (c == RewardColors.primary) return RewardColors.selected;
-      if (c == RewardColors.primary) return RewardColors.selected;
-      return RewardColors.selected;
+      if (c == _rewardPalette(context).primary) return _rewardPalette(context).selected;
+      if (c == _rewardPalette(context).success) return _rewardPalette(context).selected;
+      if (c == _rewardPalette(context).primary) return _rewardPalette(context).selected;
+      if (c == _rewardPalette(context).reserved) return _rewardPalette(context).selected;
+      if (c == _rewardPalette(context).error) return _rewardPalette(context).selected;
+      if (c == _rewardPalette(context).primary) return _rewardPalette(context).selected;
+      if (c == _rewardPalette(context).primary) return _rewardPalette(context).selected;
+      return _rewardPalette(context).selected;
     }
 
     String shortTime(dynamic raw) {
@@ -3549,7 +3552,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
           Container(
             padding:  EdgeInsets.fromLTRB(12, 8, 14, 8),
             decoration:  BoxDecoration(
-              color: RewardColors.selected,
+              color: _rewardPalette(context).selected,
               borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: Row(children: [
@@ -3561,7 +3564,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                 visualDensity: VisualDensity.compact,
                 tooltip: 'إغلاق',
                 onPressed: () => Navigator.of(context).pop(),
-                icon:  Icon(Icons.close_rounded, color: RewardColors.text, size: 21),
+                icon:  Icon(Icons.close_rounded, color: _rewardPalette(context).text, size: 21),
               ),
             ]),
           ),
@@ -3598,7 +3601,7 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
               ?  Center(child: CircularProgressIndicator())
               : notifications.isEmpty
                 ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.notifications_off_outlined, size: 38, color: RewardColors.muted),
+                    Icon(Icons.notifications_off_outlined, size: 38, color: _rewardPalette(context).muted),
                     SizedBox(height: 8),
                     Text('لا توجد إشعارات حالياً', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w700)),
                   ]))
@@ -3617,17 +3620,17 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                           background: Container(
                             alignment: Alignment.centerRight,
                             padding:  EdgeInsets.symmetric(horizontal: 18),
-                            decoration: BoxDecoration(color: RewardColors.error, borderRadius: BorderRadius.circular(12)),
-                            child:  Icon(Icons.delete_outline_rounded, color: RewardColors.text),
+                            decoration: BoxDecoration(color: _rewardPalette(context).error, borderRadius: BorderRadius.circular(12)),
+                            child:  Icon(Icons.delete_outline_rounded, color: _rewardPalette(context).text),
                           ),
                           secondaryBackground: Container(
                             alignment: Alignment.centerLeft,
                             padding:  EdgeInsets.symmetric(horizontal: 18),
-                            decoration: BoxDecoration(color: RewardColors.error, borderRadius: BorderRadius.circular(12)),
-                            child:  Icon(Icons.delete_outline_rounded, color: RewardColors.text),
+                            decoration: BoxDecoration(color: _rewardPalette(context).error, borderRadius: BorderRadius.circular(12)),
+                            child:  Icon(Icons.delete_outline_rounded, color: _rewardPalette(context).text),
                           ),
                           onDismissed: (_) => dismissOne(row),
-                          child: AnimatedContainer(
+                          child: Container(
                           duration:  Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
                           padding:  EdgeInsets.symmetric(horizontal: 7, vertical: 6),
@@ -3656,8 +3659,8 @@ class _RewardNotificationsPageState extends State<RewardNotificationsPage> {
                                   if (!read) Container(
                                     margin:  EdgeInsets.only(right: 4),
                                     padding:  EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                    decoration: BoxDecoration(color: RewardColors.primary, borderRadius: BorderRadius.circular(10)),
-                                    child:  Text('جديد', style: TextStyle(color: RewardColors.text, fontSize: 8, fontWeight: FontWeight.w700)),
+                                    decoration: BoxDecoration(color: _rewardPalette(context).primary, borderRadius: BorderRadius.circular(10)),
+                                    child:  Text('جديد', style: TextStyle(color: _rewardPalette(context).text, fontSize: 8, fontWeight: FontWeight.w700)),
                                   ),
                                 ]),
                                  SizedBox(height: 2),
@@ -3827,7 +3830,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           Row(children: [
             Container(width: 34, height: 34,
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9)),
-              child: Icon(_offerIcon(item), color: RewardColors.primary, size: 19)),
+              child: Icon(_offerIcon(item), color: _rewardPalette(context).primary, size: 19)),
              SizedBox(width: 8),
             Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -3875,7 +3878,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                     final reward = row['reward_points'] ?? row['points'] ?? row['reward'];
                     return Padding(padding:  EdgeInsets.only(top: 4),
                       child: Row(children: [
-                         Icon(Icons.check_circle_outline, size: 13, color: RewardColors.muted),
+                         Icon(Icons.check_circle_outline, size: 13, color: _rewardPalette(context).muted),
                          SizedBox(width: 5),
                         Expanded(child: Text(name, style:  TextStyle(fontSize: 10))),
                         if (reward != null) Text('$reward نقطة', style:  TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
@@ -3898,7 +3901,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           Align(alignment: Alignment.centerLeft, child: FilledButton(
             style: FilledButton.styleFrom(minimumSize:  Size(88, 32),
               visualDensity: VisualDensity.compact, padding:  EdgeInsets.symmetric(horizontal: 13),
-              backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: RewardColors.text),
+              backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: _rewardPalette(context).text),
             onPressed: () => openOffer(item),
             child:  Text('ابدأ العرض', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
           )),
@@ -3945,7 +3948,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child:  Text('متاح',
-                      style: TextStyle(color: RewardColors.success, fontSize: 10, fontWeight: FontWeight.w700)),
+                      style: TextStyle(color: _rewardPalette(context).success, fontSize: 10, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -3958,7 +3961,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                 ],
               ),
                SizedBox(height: 8),
-               Divider(height: 1, color: RewardColors.outline),
+               Divider(height: 1, color: _rewardPalette(context).outline),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -4028,7 +4031,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (showStar && value != '—') ...[
-               Icon(Icons.star_rounded, color: RewardColors.reward, size: 14),
+               Icon(Icons.star_rounded, color: _rewardPalette(context).reward, size: 14),
                SizedBox(width: 2),
             ],
             Flexible(
@@ -4058,7 +4061,7 @@ class _ProviderOffersPageState extends State<ProviderOffersPage> {
                 ? Center(child: Padding(
                     padding:  EdgeInsets.all(24),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                       Icon(Icons.cloud_off_outlined, size: 44, color: RewardColors.muted),
+                       Icon(Icons.cloud_off_outlined, size: 44, color: _rewardPalette(context).muted),
                        SizedBox(height: 12),
                       Text(errorMessage!, textAlign: TextAlign.center),
                        SizedBox(height: 12),
