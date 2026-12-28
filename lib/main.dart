@@ -31,9 +31,9 @@ Future<void> main() async {
   );
   runApp( RewardApp());
 }
-final brandBlue = RewardColors.primary;
-final brandAccent = RewardColors.primary;
-final background = RewardColors.background;
+Color get brandBlue => RewardColors.primary;
+Color get brandAccent => RewardColors.primary;
+Color get background => RewardColors.background;
 final ValueNotifier<ThemeMode> rewardThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
 class RewardApp extends StatelessWidget {
