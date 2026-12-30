@@ -12,6 +12,27 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 RewardPalette _rewardPalette(BuildContext context) => Theme.of(context).extension<RewardPalette>()!;
 
+// Apply the active theme's foreground color to every Material text role.
+// This prevents label/button/title styles from retaining an unsuitable color
+// when the app switches between light and dark themes.
+TextTheme _textThemeWithColor(TextTheme source, Color color) => source.copyWith(
+  displayLarge: source.displayLarge?.copyWith(color: color),
+  displayMedium: source.displayMedium?.copyWith(color: color),
+  displaySmall: source.displaySmall?.copyWith(color: color),
+  headlineLarge: source.headlineLarge?.copyWith(color: color),
+  headlineMedium: source.headlineMedium?.copyWith(color: color),
+  headlineSmall: source.headlineSmall?.copyWith(color: color),
+  titleLarge: source.titleLarge?.copyWith(color: color),
+  titleMedium: source.titleMedium?.copyWith(color: color),
+  titleSmall: source.titleSmall?.copyWith(color: color),
+  bodyLarge: source.bodyLarge?.copyWith(color: color),
+  bodyMedium: source.bodyMedium?.copyWith(color: color),
+  bodySmall: source.bodySmall?.copyWith(color: color),
+  labelLarge: source.labelLarge?.copyWith(color: color),
+  labelMedium: source.labelMedium?.copyWith(color: color),
+  labelSmall: source.labelSmall?.copyWith(color: color),
+);
+
 final supabaseUrl = 'https://bfehvjgegfomcosspueo.supabase.co';
 final supabasePublishableKey = 'sb_publishable_hjhicr61SMBvqKfVaB4oFg_i70pmsKS';
 final authRedirectUrl = 'com.otmanebenay.reward://login-callback/';
@@ -65,7 +86,7 @@ class RewardApp extends StatelessWidget {
     cardTheme: const CardThemeData(color: Color(0xFF1B2740), surfaceTintColor: Colors.transparent, elevation: 0),
     appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF0F1424), foregroundColor: Color(0xFFF4F7FB), surfaceTintColor: Colors.transparent, elevation: 0),
     dividerColor: const Color(0xFF40516F),
-    textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFF4F7FB), displayColor: const Color(0xFFF4F7FB)),
+    textTheme: _textThemeWithColor(ThemeData.dark(useMaterial3: true).textTheme, const Color(0xFFF4F7FB)),
     iconTheme: const IconThemeData(color: Color(0xFF00E5FF)),
   );
 
@@ -109,6 +130,7 @@ class RewardApp extends StatelessWidget {
         color: Colors.white, surfaceTintColor: Colors.transparent, elevation: 0,
       ),
       dividerColor:  Color(0xFFD8E0E9),
+      textTheme: _textThemeWithColor(ThemeData.light(useMaterial3: true).textTheme, const Color(0xFF172033)),
       iconTheme:  IconThemeData(color: Color(0xFF007C91)),
       primaryIconTheme:  IconThemeData(color: Color(0xFF007C91)),
       navigationBarTheme:  NavigationBarThemeData(
