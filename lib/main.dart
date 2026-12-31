@@ -878,101 +878,104 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Widget _buildAppSettingsPage() => ListView(
-    padding:  EdgeInsets.fromLTRB(16, 16, 16, 24),
-    children: [
-       SizedBox(height: 12),
-      _settingsGroup('اللغة', [
-        ListTile(
-          leading:  Icon(Icons.language_rounded, color: _rewardPalette(context).primary),
-          title:  Text('لغة التطبيق'),
-          subtitle: Text(appLanguage),
-          trailing:  Icon(Icons.chevron_left_rounded),
-          onTap: () => _chooseAppSetting('اللغة', ['العربية','Français','English'],
-            appLanguage, (value) async {
-              await _saveAppPreference('reward_app_language', value);
-              if (mounted) setState(() => appLanguage = value);
-              if (value != 'العربية' && mounted) {
-                notice('تم حفظ اختيار اللغة. ترجمة بقية الواجهة ستُفعّل عند اكتمال ملفات اللغة.');
-              }
-            }),
-        ),
-      ]),
-       SizedBox(height: 12),
-      _settingsGroup('المظهر', [
-        Builder(builder: (context) {
-          final isDark = Theme.of(context).brightness == Brightness.dark;
-          return SwitchListTile.adaptive(
+  Widget _buildAppSettingsPage() => Builder(
+    builder: (pageContext) => ListView(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        SizedBox(height: 12),
+        _settingsGroup(pageContext, 'اللغة', [
+          ListTile(
+            leading: Icon(Icons.language_rounded, color: _rewardPalette(pageContext).primary),
+            title: Text('لغة التطبيق'),
+            subtitle: Text(appLanguage),
+            trailing: Icon(Icons.chevron_left_rounded),
+            onTap: () => _chooseAppSetting('اللغة', ['العربية','Français','English'],
+              appLanguage, (value) async {
+                await _saveAppPreference('reward_app_language', value);
+                if (mounted) setState(() => appLanguage = value);
+                if (value != 'العربية' && mounted) {
+                  notice('تم حفظ اختيار اللغة. ترجمة بقية الواجهة ستُفعّل عند اكتمال ملفات اللغة.');
+                }
+              }),
+          ),
+        ]),
+        SizedBox(height: 12),
+        _settingsGroup(pageContext, 'المظهر', [
+          SwitchListTile.adaptive(
             secondary: Icon(
-              isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-              color: Theme.of(context).colorScheme.primary,
+              Theme.of(pageContext).brightness == Brightness.dark
+                  ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+              color: Theme.of(pageContext).colorScheme.primary,
             ),
-            title:  Text('الوضع الداكن'),
-            subtitle: Text(isDark
-              ? 'الوضع الداكن مفعّل'
-              : 'الوضع الفاتح مفعّل'),
-            value: isDark,
+            title: Text('الوضع الداكن'),
+            subtitle: Text(Theme.of(pageContext).brightness == Brightness.dark
+                ? 'الوضع الداكن مفعّل' : 'الوضع الفاتح مفعّل'),
+            value: Theme.of(pageContext).brightness == Brightness.dark,
             onChanged: _setAppDarkModeEnabled,
-          );
-        }),
-      ]),
-       SizedBox(height: 12),
-      _settingsGroup('إدارة الإشعارات', [
-        SwitchListTile.adaptive(
-          secondary:  Icon(Icons.notifications_active_outlined, color: _rewardPalette(context).primary),
-          title:  Text('إشعارات التطبيق'),
-          subtitle: Text(appNotificationsEnabled
-            ? 'الإشعارات داخل التطبيق مفعّلة'
-            : 'الإشعارات داخل التطبيق متوقفة'),
-          value: appNotificationsEnabled,
-          onChanged: (appSettingsLoading || appNotificationSaving)
-              ? null
-              : _setAppNotificationsEnabled,
-        ),
-      ]),
-       SizedBox(height: 12),
-      _settingsGroup('إصدار التطبيق', [
-        ListTile(
-          leading:  Icon(Icons.info_outline_rounded, color: _rewardPalette(context).primary),
-          title:  Text('إصدار التطبيق'),
-          subtitle:  Text('Reward 0.1.0+1'),
-        ),
-      ]),
-       SizedBox(height: 12),
-      _settingsGroup('المساعدة والمعلومات', [
-        _settingsLink(Icons.quiz_outlined, 'الأسئلة الشائعة',
-          () => _openFrequentlyAskedQuestions()),
-        _settingsLink(Icons.privacy_tip_outlined, 'سياسة الخصوصية',
-          () => _openLegalPage('سياسة الخصوصية')),
-        _settingsLink(Icons.description_outlined, 'شروط الاستخدام',
-          () => _openLegalPage('شروط الاستخدام')),
-        _settingsLink(Icons.info_outline_rounded, 'حول Reward',
-          () => _openLegalPage('حول Reward')),
-      ]),
-    ],
+          ),
+        ]),
+        SizedBox(height: 12),
+        _settingsGroup(pageContext, 'إدارة الإشعارات', [
+          SwitchListTile.adaptive(
+            secondary: Icon(Icons.notifications_active_outlined, color: _rewardPalette(pageContext).primary),
+            title: Text('إشعارات التطبيق'),
+            subtitle: Text(appNotificationsEnabled
+                ? 'الإشعارات داخل التطبيق مفعّلة'
+                : 'الإشعارات داخل التطبيق متوقفة'),
+            value: appNotificationsEnabled,
+            onChanged: (appSettingsLoading || appNotificationSaving)
+                ? null : _setAppNotificationsEnabled,
+          ),
+        ]),
+        SizedBox(height: 12),
+        _settingsGroup(pageContext, 'إصدار التطبيق', [
+          ListTile(
+            leading: Icon(Icons.info_outline_rounded, color: _rewardPalette(pageContext).primary),
+            title: Text('إصدار التطبيق'),
+            subtitle: Text('Reward 0.1.0+1'),
+          ),
+        ]),
+        SizedBox(height: 12),
+        _settingsGroup(pageContext, 'المساعدة والمعلومات', [
+          _settingsLink(pageContext, Icons.quiz_outlined, 'الأسئلة الشائعة',
+              () => _openFrequentlyAskedQuestions()),
+          _settingsLink(pageContext, Icons.privacy_tip_outlined, 'سياسة الخصوصية',
+              () => _openLegalPage('سياسة الخصوصية')),
+          _settingsLink(pageContext, Icons.description_outlined, 'شروط الاستخدام',
+              () => _openLegalPage('شروط الاستخدام')),
+          _settingsLink(pageContext, Icons.info_outline_rounded, 'حول Reward',
+              () => _openLegalPage('حول Reward')),
+        ]),
+      ],
+    ),
   );
 
-  Widget _settingsGroup(String title, List<Widget> children) => Card(
-    color: Theme.of(context).colorScheme.surface,
+  Widget _settingsGroup(BuildContext pageContext, String title, List<Widget> children) => Card(
+    color: Theme.of(pageContext).colorScheme.surface,
     surfaceTintColor: Colors.transparent,
-    elevation: 0, margin: EdgeInsets.zero,
+    elevation: 0,
+    margin: EdgeInsets.zero,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(0.45)),
+      side: BorderSide(color: Theme.of(pageContext).dividerColor.withOpacity(0.45)),
     ),
     child: Padding(
-      padding:  EdgeInsets.symmetric(vertical: 6),
+      padding: EdgeInsets.symmetric(vertical: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding:  EdgeInsets.fromLTRB(16, 10, 16, 2),
-          child: Text(title, style:  TextStyle(fontWeight: FontWeight.w900))),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 2),
+          child: Text(title, style: TextStyle(fontWeight: FontWeight.w900)),
+        ),
         ...children,
       ]),
     ),
   );
 
-  Widget _settingsLink(IconData icon, String title, VoidCallback onTap) => ListTile(
-    leading: Icon(icon, color: _rewardPalette(context).primary), title: Text(title),
-    trailing:  Icon(Icons.chevron_left_rounded), onTap: onTap,
+  Widget _settingsLink(BuildContext pageContext, IconData icon, String title, VoidCallback onTap) => ListTile(
+    leading: Icon(icon, color: _rewardPalette(pageContext).primary),
+    title: Text(title),
+    trailing: Icon(Icons.chevron_left_rounded),
+    onTap: onTap,
   );
 
   Future<void> _chooseAppSetting(String title, List<String> options,
