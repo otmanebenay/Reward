@@ -1204,6 +1204,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) =>  TopUpPage()));
     await _loadWallet();
   }
+  Future<void> _openRewardStore(String categoryKey) async {
+    if (!await _canUseService('store:$categoryKey')) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RewardStorePage(categoryKey: categoryKey),
+    ));
+    await _loadWallet();
+  }
   Future<void> _openAdminTopUps() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) =>  AdminTopUpsPage()));
     await _loadWallet();
@@ -1403,13 +1410,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 10),
       Row(children: [
         _homeRedeemTile(
-          Icons.credit_card_rounded, 'بطاقات', false),
+          Icons.credit_card_rounded, 'بطاقات', () => _openRewardStore('gift_card')),
          SizedBox(width: 8),
         _homeRedeemTile(
-          Icons.confirmation_number_outlined, 'قسائم', false),
+          Icons.confirmation_number_outlined, 'قسائم', () => _openRewardStore('voucher')),
          SizedBox(width: 8),
         _homeRedeemTile(
-          Icons.phone_android_rounded, 'تعبئة', true),
+          Icons.phone_android_rounded, 'تعبئة', _openTopUp),
       ]),
        SizedBox(height: 18),
     ]),
@@ -1485,16 +1492,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ),
   );
 
-  Widget _homeRedeemTile(IconData icon, String title, bool available) =>
+  Widget _homeRedeemTile(IconData icon, String title, VoidCallback onTap) =>
       Expanded(
         child: Material(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: available
-              ? _openTopUp
-              : () => notice('قسم $title غير متاح حالياً.'),
+            onTap: onTap,
             child: Padding(
               padding:  EdgeInsets.symmetric(vertical: 14, horizontal: 5),
               child: Column(children: [
@@ -3115,6 +3120,324 @@ class _OfferwallWebViewPageState extends State<OfferwallWebViewPage> {
   );
 }
 
+
+
+class RewardStorePage extends StatefulWidget {
+  const RewardStorePage({super.key, required this.categoryKey});
+  final String categoryKey;
+
+  @override
+  State<RewardStorePage> createState() => _RewardStorePageState();
+}
+
+class _RewardStorePageState extends State<RewardStorePage> {
+  bool loading = true;
+  bool busy = false;
+  bool storeOpen = true;
+  String? error;
+  String categoryTitle = 'المكافآت الرقمية';
+  List<Map<String, dynamic>> rewards = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() { loading = true; error = null; });
+    try {
+      final client = Supabase.instance.client;
+      final settings = await client
+          .from('reward_store_settings')
+          .select('store_enabled')
+          .eq('id', 1)
+          .maybeSingle();
+      final category = await client
+          .from('reward_store_categories')
+          .select('title_ar,is_enabled')
+          .eq('category_key', widget.categoryKey)
+          .maybeSingle();
+
+      if (settings?['store_enabled'] != true) {
+        if (mounted) setState(() {
+          storeOpen = false;
+          rewards = [];
+          loading = false;
+        });
+        return;
+      }
+      if (category == null || category['is_enabled'] != true) {
+        if (mounted) setState(() {
+          storeOpen = false;
+          rewards = [];
+          categoryTitle = category?['title_ar']?.toString() ?? categoryTitle;
+          loading = false;
+        });
+        return;
+      }
+
+      final rows = await client
+          .from('reward_catalog')
+          .select('id,title_ar,description_ar,points_cost,stock_quantity,image_url,is_active,category,delivery_mode,product_kind')
+          .eq('category', widget.categoryKey)
+          .eq('is_active', true)
+          .eq('product_kind', 'digital')
+          .eq('delivery_mode', 'manual')
+          .order('created_at', ascending: false)
+          .limit(100);
+      if (!mounted) return;
+      setState(() {
+        categoryTitle = category['title_ar']?.toString() ?? categoryTitle;
+        rewards = List<Map<String, dynamic>>.from(rows);
+        storeOpen = true;
+        loading = false;
+      });
+    } on PostgrestException catch (e) {
+      if (mounted) setState(() { error = e.message; loading = false; });
+    } catch (_) {
+      if (mounted) setState(() {
+        error = 'تعذر تحميل المكافآت. تحقق من اتصال الإنترنت وحاول مجدداً.';
+        loading = false;
+      });
+    }
+  }
+
+  Future<void> redeem(Map<String, dynamic> reward) async {
+    if (busy) return;
+    final points = (reward['points_cost'] as num?)?.toInt() ?? 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تأكيد الاستبدال'),
+        content: Text(
+          'هل تريد استبدال "${reward['title_ar']}" مقابل $points نقطة؟ '
+          'سيتم حجز النقاط حتى تتم مراجعة الطلب وتسليم المكافأة.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('تأكيد الاستبدال'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => busy = true);
+    try {
+      await Supabase.instance.client.rpc(
+        'redeem_reward',
+        params: {'p_reward_id': reward['id']},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم إرسال طلب الاستبدال وحجز النقاط.')),
+      );
+      await load();
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      final raw = e.message.toLowerCase();
+      final message = raw.contains('insufficient_points')
+          ? 'رصيد نقاطك غير كافٍ لهذه المكافأة.'
+          : raw.contains('reward_out_of_stock')
+              ? 'نفدت كمية هذه المكافأة.'
+              : raw.contains('store_closed')
+                  ? 'المتجر متوقف مؤقتاً.'
+                  : raw.contains('reward_unavailable')
+                      ? 'هذه المكافأة لم تعد متاحة.'
+                      : raw.contains('wallet_frozen')
+                          ? 'محفظتك موقوفة مؤقتاً. تواصل مع الدعم.'
+                          : 'تعذر تنفيذ الاستبدال. حاول مرة أخرى لاحقاً.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر الاتصال بالخادم. لم يتم تنفيذ الاستبدال.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(categoryTitle),
+      actions: [
+        IconButton(
+          tooltip: 'تحديث',
+          onPressed: loading || busy ? null : load,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off_outlined, size: 42),
+                      const SizedBox(height: 12),
+                      Text(error!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('إعادة المحاولة'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : !storeOpen
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'المتجر أو هذا القسم متوقف حالياً. يرجى المحاولة لاحقاً.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : rewards.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.card_giftcard_outlined,
+                                  size: 48, color: _rewardPalette(context).muted),
+                              const SizedBox(height: 12),
+                              const Text('لا توجد مكافآت متاحة حالياً',
+                                  style: TextStyle(fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 6),
+                              Text(
+                                'ستظهر البطاقات والقسائم هنا عند إضافتها من لوحة الإدارة.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: _rewardPalette(context).muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          Text(
+                            'اختر المكافأة التي تريد استبدال نقاطك بها.',
+                            style: TextStyle(
+                              color: _rewardPalette(context).muted,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ...rewards.map((reward) {
+                            final stock = reward['stock_quantity'];
+                            final outOfStock = stock is num && stock <= 0;
+                            final points = (reward['points_cost'] as num?)?.toInt() ?? 0;
+                            final imageUrl = reward['image_url']?.toString();
+                            return Card(
+                              color: Theme.of(context).colorScheme.surface,
+                              elevation: 0,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: imageUrl != null && imageUrl.isNotEmpty
+                                          ? Image.network(
+                                              imageUrl,
+                                              width: 82,
+                                              height: 82,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) => _rewardImageFallback(context),
+                                            )
+                                          : _rewardImageFallback(context),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            reward['title_ar']?.toString() ?? '',
+                                            style: const TextStyle(fontWeight: FontWeight.w800),
+                                          ),
+                                          if ((reward['description_ar']?.toString() ?? '').isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              reward['description_ar'].toString(),
+                                              style: TextStyle(
+                                                color: _rewardPalette(context).muted,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            '$points نقطة',
+                                            style: TextStyle(
+                                              color: Theme.of(context).colorScheme.primary,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                          if (stock is num) ...[
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              outOfStock ? 'نفدت الكمية' : 'المتاح: ${stock.toInt()}',
+                                              style: TextStyle(
+                                                color: outOfStock
+                                                    ? Theme.of(context).colorScheme.error
+                                                    : _rewardPalette(context).muted,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 8),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: FilledButton(
+                                              onPressed: busy || outOfStock ? null : () => redeem(reward),
+                                              child: Text(busy ? 'جارٍ التنفيذ...' : 'استبدال بالنقاط'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+  );
+
+  Widget _rewardImageFallback(BuildContext context) => Container(
+    width: 82,
+    height: 82,
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    alignment: Alignment.center,
+    child: Icon(Icons.card_giftcard_outlined,
+        color: _rewardPalette(context).muted, size: 30),
+  );
+}
 
 class TopUpPage extends StatefulWidget {
    TopUpPage({super.key});
