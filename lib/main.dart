@@ -232,8 +232,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool profileSaving = false;
   bool profileLoaded = false;
   bool appSettingsLoading = true;
-  bool appNotificationsEnabled = true;
-  bool appNotificationSaving = false;
   String appLanguage = 'العربية';
   Map<String, dynamic> profileData = {};
   Map<String, dynamic> accountSecurity = {};
@@ -822,7 +820,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       appLanguage = prefs.getString('reward_app_language') ?? 'العربية';
-      appNotificationsEnabled = prefs.getBool('reward_app_notifications') ?? true;
       appSettingsLoading = false;
     });
   }
@@ -849,32 +846,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {
       rewardThemeMode.value = previous;
       if (mounted) notice('تعذر حفظ إعداد المظهر. حاول مرة أخرى.');
-    }
-  }
-
-  Future<void> _setAppNotificationsEnabled(bool value) async {
-    if (appNotificationSaving || appSettingsLoading || value == appNotificationsEnabled) return;
-    final previous = appNotificationsEnabled;
-    setState(() {
-      appNotificationSaving = true;
-      appNotificationsEnabled = value;
-    });
-    try {
-      await _saveAppPreference('reward_app_notifications', value);
-      if (!mounted) return;
-      setState(() {
-        unreadNotificationCount = value ? unreadNotificationCount : 0;
-        appNotificationSaving = false;
-      });
-      if (value) await _loadNotificationCount();
-      if (mounted) notice(value ? 'تم تشغيل إشعارات التطبيق.' : 'تم إيقاف إشعارات التطبيق.');
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        appNotificationsEnabled = previous;
-        appNotificationSaving = false;
-      });
-      notice('لم يتم حفظ إعداد الإشعارات. حاول مرة أخرى.');
     }
   }
 
@@ -912,19 +883,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ? 'الوضع الداكن مفعّل' : 'الوضع الفاتح مفعّل'),
             value: Theme.of(pageContext).brightness == Brightness.dark,
             onChanged: _setAppDarkModeEnabled,
-          ),
-        ]),
-        SizedBox(height: 12),
-        _settingsGroup(pageContext, 'إدارة الإشعارات', [
-          SwitchListTile.adaptive(
-            secondary: Icon(Icons.notifications_active_outlined, color: _rewardPalette(pageContext).primary),
-            title: Text('إشعارات التطبيق'),
-            subtitle: Text(appNotificationsEnabled
-                ? 'الإشعارات داخل التطبيق مفعّلة'
-                : 'الإشعارات داخل التطبيق متوقفة'),
-            value: appNotificationsEnabled,
-            onChanged: (appSettingsLoading || appNotificationSaving)
-                ? null : _setAppNotificationsEnabled,
           ),
         ]),
         SizedBox(height: 12),
@@ -1302,10 +1260,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             IconButton(
               tooltip: 'الإشعارات',
               onPressed: () async {
-                if (!appNotificationsEnabled) {
-                  notice('الإشعارات متوقفة. يمكنك تفعيلها من إعدادات التطبيق.');
-                  return;
-                }
                 await showGeneralDialog<void>(
                   context: context,
                   barrierDismissible: true,
@@ -1615,12 +1569,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _loadNotificationCount() async {
-    if (!appNotificationsEnabled) {
-      if (mounted && unreadNotificationCount != 0) {
-        setState(() => unreadNotificationCount = 0);
-      }
-      return;
-    }
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
     try {
