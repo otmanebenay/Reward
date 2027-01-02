@@ -3616,7 +3616,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
               fit: BoxFit.contain,
               placeholderBuilder: (_) => SizedBox(
                 width: size, height: size,
-                child: Center(child: Text(fallback.characters.first,
+                child: Center(child: Text(fallback.substring(0, 1),
                   style: TextStyle(fontWeight: FontWeight.w900, color: _rewardPalette(context).primary))),
               ),
             ),
