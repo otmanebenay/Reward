@@ -3431,7 +3431,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                 ]),
                                 const SizedBox(height: 14),
                                 FilledButton(
-                                  onPressed: busy || selectedOutOfStock ? null : () => redeem(selectedReward),
+                                  onPressed: busy || selectedOutOfStock || selectedReward == null ? null : () => redeem(selectedReward!),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: Colors.white,
                                     foregroundColor: palette.primary,
