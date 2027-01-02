@@ -3389,7 +3389,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                         ),
                                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                                           Image.network(
-                                            'https://cdn.simpleicons.org/$provider',
+                                            '${_brandLogoUrl(_brandLabel(provider)) ?? ''}',
                                             width: 25,
                                             height: 25,
                                             fit: BoxFit.contain,
@@ -3607,7 +3607,29 @@ class _RewardStorePageState extends State<RewardStorePage> {
 
   String? _brandLogoUrl(String title) {
     final key = _brandKey(title);
-    return key == null ? null : 'https://cdn.simpleicons.org/$key';
+    const domains = <String, String>{
+      'playstation': 'playstation.com',
+      'googleplay': 'play.google.com',
+      'paypal': 'paypal.com',
+      'apple': 'apple.com',
+      'appstore': 'apps.apple.com',
+      'steam': 'store.steampowered.com',
+      'netflix': 'netflix.com',
+      'spotify': 'spotify.com',
+      'youtube': 'youtube.com',
+      'canva': 'canva.com',
+      'pubg': 'pubgmobile.com',
+      'garena': 'garena.com',
+      'roblox': 'roblox.com',
+      'mobilelegends': 'mobilelegends.com',
+      'orange': 'orange.ma',
+      'inwi': 'inwi.ma',
+      'iam': 'iam.ma',
+    };
+    final domain = key == null ? null : domains[key];
+    return domain == null
+        ? null
+        : 'https://www.google.com/s2/favicons?domain=$domain&sz=128';
   }
 
   Widget _rewardImageFallback(BuildContext context, String title, {double size = 82}) {
