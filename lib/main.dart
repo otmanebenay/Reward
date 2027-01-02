@@ -3389,7 +3389,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                         ),
                                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                                           Image.network(
-                                            '${_brandLogoUrl(_brandLabel(provider)) ?? ''}',
+                                            _brandLogoUrl(_brandLabel(provider)) ?? '',
                                             width: 25,
                                             height: 25,
                                             fit: BoxFit.contain,
