@@ -3277,9 +3277,13 @@ class _RewardStorePageState extends State<RewardStorePage> {
   @override
   Widget build(BuildContext context) {
     final palette = _rewardPalette(context);
-    final selectedReward = rewards.where((r) =>
-      r['id']?.toString() == selectedRewardId).cast<Map<String, dynamic>?>().firstWhere(
-        (r) => r != null, orElse: () => null);
+    Map<String, dynamic>? selectedReward;
+    for (final reward in rewards) {
+      if (reward['id']?.toString() == selectedRewardId) {
+        selectedReward = reward;
+        break;
+      }
+    }
     final selectedStock = selectedReward?['stock_quantity'];
     final selectedOutOfStock = selectedStock is num && selectedStock <= 0;
     final selectedPoints = (selectedReward?['points_cost'] as num?)?.toInt() ?? 0;
