@@ -3143,6 +3143,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
   String categoryTitle = 'المكافآت الرقمية';
   List<Map<String, dynamic>> rewards = [];
   String? selectedRewardId;
+  String? selectedProviderKey;
 
   @override
   void initState() {
@@ -3196,6 +3197,12 @@ class _RewardStorePageState extends State<RewardStorePage> {
       setState(() {
         categoryTitle = category['title_ar']?.toString() ?? categoryTitle;
         rewards = List<Map<String, dynamic>>.from(rows);
+        final providers = _providerKeys(rewards);
+        if (providers.isNotEmpty && !providers.contains(selectedProviderKey)) {
+          selectedProviderKey = providers.first;
+        } else if (providers.isEmpty) {
+          selectedProviderKey = null;
+        }
         storeOpen = true;
         loading = false;
       });
@@ -3284,6 +3291,14 @@ class _RewardStorePageState extends State<RewardStorePage> {
     final selectedStock = selectedReward?['stock_quantity'];
     final selectedOutOfStock = selectedStock is num && selectedStock <= 0;
     final selectedPoints = (selectedReward?['points_cost'] as num?)?.toInt() ?? 0;
+    final providers = widget.categoryKey == 'gift_card' ? _providerKeys(rewards) : <String>[];
+    final sortedRewards = List<Map<String, dynamic>>.from(rewards)
+      ..sort((a, b) => ((a['points_cost'] as num?)?.toInt() ?? 0)
+          .compareTo((b['points_cost'] as num?)?.toInt() ?? 0));
+    final visibleRewards = sortedRewards.where((reward) {
+      if (selectedProviderKey == null) return true;
+      return _brandKey(reward['title_ar']?.toString() ?? '') == selectedProviderKey;
+    }).toList();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -3338,73 +3353,155 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                   style: TextStyle(color: palette.muted, fontSize: 12)),
                               ]),
                             )
-                          else
-                            ...rewards.map((reward) {
-                              final id = reward['id']?.toString() ?? '';
-                              final selected = id.isNotEmpty && id == selectedRewardId;
-                              final stock = reward['stock_quantity'];
-                              final outOfStock = stock is num && stock <= 0;
-                              final points = (reward['points_cost'] as num?)?.toInt() ?? 0;
-                              final title = reward['title_ar']?.toString() ?? 'منتج';
-                              final description = reward['description_ar']?.toString().trim() ?? '';
-                              final imageUrl = reward['image_url']?.toString();
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 9),
-                                child: Material(
-                                  color: selected ? palette.selected : Theme.of(context).colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
-                                    onTap: busy || outOfStock || id.isEmpty ? null : () {
-                                      setState(() => selectedRewardId = id);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
+                          else ...[
+                            if (providers.isNotEmpty) ...[
+                              const Text('اختر الخدمة',
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                height: 62,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: providers.length,
+                                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                  itemBuilder: (context, index) {
+                                    final provider = providers[index];
+                                    final selected = provider == selectedProviderKey;
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(13),
+                                      onTap: busy ? null : () => setState(() {
+                                        selectedProviderKey = provider;
+                                        selectedRewardId = null;
+                                      }),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(milliseconds: 220),
+                                        curve: Curves.easeOutCubic,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? palette.primary.withValues(alpha: 0.10)
+                                              : Theme.of(context).colorScheme.surface,
+                                          borderRadius: BorderRadius.circular(13),
+                                          border: Border.all(
+                                            color: selected ? palette.primary : palette.outline,
+                                            width: selected ? 1.8 : 1,
+                                          ),
+                                        ),
+                                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                          Image.network(
+                                            'https://cdn.simpleicons.org/$provider',
+                                            width: 25,
+                                            height: 25,
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, __, ___) => Icon(
+                                              Icons.card_giftcard_rounded,
+                                              size: 23,
+                                              color: selected ? palette.primary : palette.muted,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 7),
+                                          Text(_brandLabel(provider),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: selected ? palette.primary : Theme.of(context).colorScheme.onSurface,
+                                            )),
+                                        ]),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                            ],
+                            const Text('البطاقات المتاحة',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                            const SizedBox(height: 10),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 240),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, animation) => FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.025),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                              child: Column(
+                                key: ValueKey(selectedProviderKey ?? 'all'),
+                                children: visibleRewards.map((reward) {
+                                  final id = reward['id']?.toString() ?? '';
+                                  final selected = id.isNotEmpty && id == selectedRewardId;
+                                  final stock = reward['stock_quantity'];
+                                  final outOfStock = stock is num && stock <= 0;
+                                  final points = (reward['points_cost'] as num?)?.toInt() ?? 0;
+                                  final title = reward['title_ar']?.toString() ?? 'منتج';
+                                  final description = reward['description_ar']?.toString().trim() ?? '';
+                                  final imageUrl = reward['image_url']?.toString();
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 9),
+                                    child: Material(
+                                      color: selected ? palette.selected : Theme.of(context).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: InkWell(
                                         borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: selected ? palette.primary : palette.outline,
-                                          width: selected ? 2 : 1,
+                                        onTap: busy || outOfStock || id.isEmpty ? null : () {
+                                          setState(() => selectedRewardId = id);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(14),
+                                            border: Border.all(
+                                              color: selected ? palette.primary : palette.outline,
+                                              width: selected ? 2 : 1,
+                                            ),
+                                          ),
+                                          child: Row(children: [
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(10),
+                                              child: imageUrl != null && imageUrl.isNotEmpty
+                                                  ? Image.network(imageUrl, width: 52, height: 52, fit: BoxFit.contain,
+                                                      errorBuilder: (_, __, ___) => _rewardImageFallback(context, title, size: 52))
+                                                  : SizedBox(width: 52, height: 52,
+                                                      child: _rewardImageFallback(context, title)),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                                                if (description.isNotEmpty) ...[
+                                                  const SizedBox(height: 3),
+                                                  Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(fontSize: 11, color: palette.muted)),
+                                                ],
+                                                const SizedBox(height: 4),
+                                                Text('$points نقطة',
+                                                  style: TextStyle(fontSize: 14, color: palette.primary,
+                                                    fontWeight: FontWeight.w900)),
+                                                if (outOfStock)
+                                                  Text('نفدت الكمية',
+                                                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.error)),
+                                              ],
+                                            )),
+                                            const SizedBox(width: 8),
+                                            Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                                              color: selected ? palette.primary : palette.muted, size: 23),
+                                          ]),
                                         ),
                                       ),
-                                      child: Row(children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(10),
-                                          child: imageUrl != null && imageUrl.isNotEmpty
-                                              ? Image.network(imageUrl, width: 52, height: 52, fit: BoxFit.contain,
-                                                  errorBuilder: (_, __, ___) => _rewardImageFallback(context, title, size: 52))
-                                              : SizedBox(width: 52, height: 52,
-                                                  child: _rewardImageFallback(context, title)),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-                                            if (description.isNotEmpty) ...[
-                                              const SizedBox(height: 3),
-                                              Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(fontSize: 11, color: palette.muted)),
-                                            ],
-                                            const SizedBox(height: 4),
-                                            Text('$points نقطة',
-                                              style: TextStyle(fontSize: 14, color: palette.primary,
-                                                fontWeight: FontWeight.w900)),
-                                            if (outOfStock)
-                                              Text('نفدت الكمية',
-                                                style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.error)),
-                                          ],
-                                        )),
-                                        const SizedBox(width: 8),
-                                        Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                                          color: selected ? palette.primary : palette.muted, size: 23),
-                                      ]),
                                     ),
-                                  ),
-                                ),
-                              );
-                            }),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ],
                           if (selectedReward != null) ...[
                             const SizedBox(height: 10),
                             Container(
@@ -3450,48 +3547,67 @@ class _RewardStorePageState extends State<RewardStorePage> {
     );
   }
 
-  String? _brandLogoUrl(String title) {
+  String? _brandKey(String title) {
     final value = title.toLowerCase();
     const brands = <String, String>{
-      'paypal': 'paypal',
-      'بايبال': 'paypal',
-      'google play': 'googleplay',
-      'جوجل بلاي': 'googleplay',
-      'apple': 'apple',
-      'آبل': 'apple',
-      'app store': 'appstore',
-      'playstation': 'playstation',
-      'بلايستيشن': 'playstation',
-      'steam': 'steam',
-      'ستيم': 'steam',
-      'orange': 'orange',
-      'أورنج': 'orange',
-      'inwi': 'inwi',
-      'إينوي': 'inwi',
-      'iam': 'iam',
-      'اتصالات المغرب': 'iam',
-      'pubg': 'pubg',
-      'ببجي': 'pubg',
-      'free fire': 'garena',
-      'فري فاير': 'garena',
-      'roblox': 'roblox',
-      'روبلوكس': 'roblox',
+      'paypal': 'paypal', 'بايبال': 'paypal',
+      'google play': 'googleplay', 'جوجل بلاي': 'googleplay',
+      'apple': 'apple', 'آبل': 'apple', 'app store': 'appstore',
+      'playstation': 'playstation', 'بلايستيشن': 'playstation',
+      'steam': 'steam', 'ستيم': 'steam',
+      'orange': 'orange', 'أورنج': 'orange',
+      'inwi': 'inwi', 'إينوي': 'inwi',
+      'iam': 'iam', 'اتصالات المغرب': 'iam',
+      'pubg': 'pubg', 'ببجي': 'pubg',
+      'free fire': 'garena', 'فري فاير': 'garena',
+      'roblox': 'roblox', 'روبلوكس': 'roblox',
       'mobile legends': 'mobilelegends',
-      'نتفلكس': 'netflix',
-      'netflix': 'netflix',
-      'spotify': 'spotify',
-      'سبوتيفاي': 'spotify',
-      'youtube': 'youtube',
-      'يوتيوب': 'youtube',
-      'canva': 'canva',
-      'كانفا': 'canva',
+      'نتفلكس': 'netflix', 'netflix': 'netflix',
+      'spotify': 'spotify', 'سبوتيفاي': 'spotify',
+      'youtube': 'youtube', 'يوتيوب': 'youtube',
+      'canva': 'canva', 'كانفا': 'canva',
     };
     for (final entry in brands.entries) {
-      if (value.contains(entry.key)) {
-        return 'https://cdn.simpleicons.org/${entry.value}';
-      }
+      if (value.contains(entry.key)) return entry.value;
     }
     return null;
+  }
+
+  List<String> _providerKeys(List<Map<String, dynamic>> items) {
+    const priority = <String>[
+      'playstation', 'googleplay', 'paypal', 'apple', 'appstore',
+      'steam', 'netflix', 'spotify', 'youtube', 'canva', 'pubg',
+      'garena', 'roblox', 'mobilelegends',
+    ];
+    final found = items
+        .map((item) => _brandKey(item['title_ar']?.toString() ?? ''))
+        .whereType<String>()
+        .toSet();
+    return found.toList()
+      ..sort((a, b) {
+        final ai = priority.indexOf(a);
+        final bi = priority.indexOf(b);
+        return (ai < 0 ? priority.length : ai)
+            .compareTo(bi < 0 ? priority.length : bi);
+      });
+  }
+
+  String _brandLabel(String key) {
+    const labels = <String, String>{
+      'playstation': 'PlayStation', 'googleplay': 'Google Play',
+      'paypal': 'PayPal', 'apple': 'Apple', 'appstore': 'App Store',
+      'steam': 'Steam', 'netflix': 'Netflix', 'spotify': 'Spotify',
+      'youtube': 'YouTube', 'canva': 'Canva', 'pubg': 'PUBG',
+      'garena': 'Free Fire', 'roblox': 'Roblox',
+      'mobilelegends': 'Mobile Legends', 'orange': 'Orange',
+      'inwi': 'inwi', 'iam': 'Maroc Telecom',
+    };
+    return labels[key] ?? key;
+  }
+
+  String? _brandLogoUrl(String title) {
+    final key = _brandKey(title);
+    return key == null ? null : 'https://cdn.simpleicons.org/$key';
   }
 
   Widget _rewardImageFallback(BuildContext context, String title, {double size = 82}) {
