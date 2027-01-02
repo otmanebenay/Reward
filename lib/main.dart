@@ -1410,13 +1410,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
        SizedBox(height: 10),
       Row(children: [
         _homeRedeemTile(
-          Icons.credit_card_rounded, 'بطاقات', () => _openRewardStore('gift_card')),
+          Icons.credit_card_rounded, 'بطاقات الهدايا', () => _openRewardStore('gift_card')),
          SizedBox(width: 8),
         _homeRedeemTile(
-          Icons.confirmation_number_outlined, 'قسائم', () => _openRewardStore('voucher')),
+          Icons.confirmation_number_outlined, 'قسائم الخصم', () => _openRewardStore('voucher')),
          SizedBox(width: 8),
         _homeRedeemTile(
-          Icons.phone_android_rounded, 'تعبئة', _openTopUp),
+          Icons.phone_android_rounded, 'تعبئة الهاتف', () => _openRewardStore('mobile_topup')),
+      ]),
+       SizedBox(height: 8),
+      Row(children: [
+        _homeRedeemTile(
+          Icons.sports_esports_outlined, 'شحن الألعاب', () => _openRewardStore('game_topup')),
+         SizedBox(width: 8),
+        _homeRedeemTile(
+          Icons.subscriptions_outlined, 'الاشتراكات', () => _openRewardStore('subscription')),
+         SizedBox(width: 8),
+        _homeRedeemTile(
+          Icons.widgets_outlined, 'أخرى', () => _openRewardStore('other')),
       ]),
        SizedBox(height: 18),
     ]),
