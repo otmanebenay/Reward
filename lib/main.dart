@@ -1417,7 +1417,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Icons.confirmation_number_outlined, 'قسائم الخصم', () => _openRewardStore('voucher')),
          SizedBox(width: 8),
         _homeRedeemTile(
-          Icons.phone_android_rounded, 'تعبئة الهاتف', () => _openRewardStore('mobile_topup')),
+          Icons.phone_android_rounded, 'تعبئة الهاتف', _openTopUp),
       ]),
        SizedBox(height: 8),
       Row(children: [
