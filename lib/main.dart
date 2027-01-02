@@ -3388,9 +3388,9 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                                   height: 116,
                                                   fit: BoxFit.cover,
                                                   errorBuilder: (_, __, ___) =>
-                                                      _rewardImageFallback(context),
+                                                      _rewardImageFallback(context, reward['title_ar']?.toString() ?? ''),
                                                 )
-                                              : _rewardImageFallback(context),
+                                              : _rewardImageFallback(context, reward['title_ar']?.toString() ?? ''),
                                         ),
                                         const SizedBox(width: 13),
                                         Expanded(
@@ -3472,14 +3472,75 @@ class _RewardStorePageState extends State<RewardStorePage> {
     );
   }
 
-  Widget _rewardImageFallback(BuildContext context) => Container(
-    width: 82,
-    height: 82,
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    alignment: Alignment.center,
-    child: Icon(Icons.card_giftcard_outlined,
-        color: _rewardPalette(context).muted, size: 30),
-  );
+  String? _brandLogoUrl(String title) {
+    final value = title.toLowerCase();
+    const brands = <String, String>{
+      'paypal': 'paypal',
+      'بايبال': 'paypal',
+      'google play': 'googleplay',
+      'جوجل بلاي': 'googleplay',
+      'apple': 'apple',
+      'آبل': 'apple',
+      'app store': 'appstore',
+      'playstation': 'playstation',
+      'بلايستيشن': 'playstation',
+      'steam': 'steam',
+      'ستيم': 'steam',
+      'orange': 'orange',
+      'أورنج': 'orange',
+      'inwi': 'inwi',
+      'إينوي': 'inwi',
+      'iam': 'iam',
+      'اتصالات المغرب': 'iam',
+      'pubg': 'pubg',
+      'ببجي': 'pubg',
+      'free fire': 'garena',
+      'فري فاير': 'garena',
+      'roblox': 'roblox',
+      'روبلوكس': 'roblox',
+      'mobile legends': 'mobilelegends',
+      'نتفلكس': 'netflix',
+      'netflix': 'netflix',
+      'spotify': 'spotify',
+      'سبوتيفاي': 'spotify',
+      'youtube': 'youtube',
+      'يوتيوب': 'youtube',
+      'canva': 'canva',
+      'كانفا': 'canva',
+    };
+    for (final entry in brands.entries) {
+      if (value.contains(entry.key)) {
+        return 'https://cdn.simpleicons.org/${entry.value}';
+      }
+    }
+    return null;
+  }
+
+  Widget _rewardImageFallback(BuildContext context, String title) {
+    final logoUrl = _brandLogoUrl(title);
+    return Container(
+      width: 82,
+      height: 82,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      alignment: Alignment.center,
+      child: logoUrl == null
+          ? Icon(Icons.card_giftcard_outlined,
+              color: _rewardPalette(context).muted, size: 30)
+          : Image.network(
+              logoUrl,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Icon(
+                Icons.card_giftcard_outlined,
+                color: _rewardPalette(context).muted,
+                size: 30,
+              ),
+            ),
+    );
+  }
 }
 
 
