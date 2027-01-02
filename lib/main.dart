@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'theme/reward_colors.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -3144,6 +3145,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
   List<Map<String, dynamic>> rewards = [];
   String? selectedRewardId;
   String? selectedProviderKey;
+  int availablePoints = 0;
 
   @override
   void initState() {
@@ -3182,6 +3184,19 @@ class _RewardStorePageState extends State<RewardStorePage> {
           loading = false;
         });
         return;
+      }
+
+      try {
+        final userId = client.auth.currentUser?.id;
+        if (userId != null) {
+          final wallet = await client.from('wallets')
+              .select('available_points').eq('user_id', userId).maybeSingle();
+          availablePoints = (wallet?['available_points'] as num?)?.toInt() ?? 0;
+        } else {
+          availablePoints = 0;
+        }
+      } catch (_) {
+        // Wallet display must not prevent the reward catalog from loading.
       }
 
       final rows = await client
@@ -3291,7 +3306,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
     final selectedStock = selectedReward?['stock_quantity'];
     final selectedOutOfStock = selectedStock is num && selectedStock <= 0;
     final selectedPoints = (selectedReward?['points_cost'] as num?)?.toInt() ?? 0;
-    final providers = widget.categoryKey == 'gift_card' ? _providerKeys(rewards) : <String>[];
+    final providers = _providerKeys(rewards);
     final sortedRewards = List<Map<String, dynamic>>.from(rewards)
       ..sort((a, b) => ((a['points_cost'] as num?)?.toInt() ?? 0)
           .compareTo((b['points_cost'] as num?)?.toInt() ?? 0));
@@ -3388,17 +3403,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                           ),
                                         ),
                                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                          Image.network(
-                                            _brandLogoUrl(_brandLabel(provider)) ?? '',
-                                            width: 25,
-                                            height: 25,
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (_, __, ___) => Icon(
-                                              Icons.card_giftcard_rounded,
-                                              size: 23,
-                                              color: selected ? palette.primary : palette.muted,
-                                            ),
-                                          ),
+                                          _brandLogo(provider, size: 27),
                                           const SizedBox(width: 7),
                                           Text(_brandLabel(provider),
                                             style: TextStyle(
@@ -3485,6 +3490,33 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                                 Text('$points نقطة',
                                                   style: TextStyle(fontSize: 14, color: palette.primary,
                                                     fontWeight: FontWeight.w900)),
+                                                const SizedBox(height: 7),
+                                                Row(children: [
+                                                  Expanded(
+                                                    child: ClipRRect(
+                                                      borderRadius: BorderRadius.circular(20),
+                                                      child: LinearProgressIndicator(
+                                                        minHeight: 5,
+                                                        value: points <= 0 ? 1 : (availablePoints / points).clamp(0.0, 1.0),
+                                                        backgroundColor: palette.outline.withValues(alpha: 0.35),
+                                                        valueColor: AlwaysStoppedAnimation<Color>(
+                                                          availablePoints >= points ? palette.success : palette.primary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    availablePoints >= points
+                                                        ? 'جاهزة للاستبدال'
+                                                        : 'باقي ${points - availablePoints} نقطة',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: availablePoints >= points ? palette.success : palette.muted,
+                                                    ),
+                                                  ),
+                                                ]),
                                                 if (outOfStock)
                                                   Text('نفدت الكمية',
                                                     style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.error)),
@@ -3544,6 +3576,50 @@ class _RewardStorePageState extends State<RewardStorePage> {
                         ],
                       ),
       ),
+    );
+  }
+
+  Widget _brandLogo(String key, {double size = 27}) {
+    const slugs = <String, String>{
+      'playstation': 'playstation', 'googleplay': 'googleplay',
+      'paypal': 'paypal', 'apple': 'apple', 'appstore': 'appstore',
+      'steam': 'steam', 'netflix': 'netflix', 'spotify': 'spotify',
+      'youtube': 'youtube', 'canva': 'canva', 'pubg': 'pubg',
+      'garena': 'garena', 'roblox': 'roblox',
+      'mobilelegends': 'mobilelegends', 'orange': 'orange',
+    };
+    const colors = <String, String>{
+      'playstation': '003791', 'googleplay': '4285F4',
+      'paypal': '003087', 'apple': '000000', 'appstore': '0D96F6',
+      'steam': '171A21', 'netflix': 'E50914', 'spotify': '1DB954',
+      'youtube': 'FF0000', 'canva': '00C4CC', 'pubg': 'F2A900',
+      'garena': 'E21B1B', 'roblox': '000000',
+      'mobilelegends': '00A8FF', 'orange': 'FF7900',
+    };
+    final slug = slugs[key];
+    final fallback = key == 'iam' ? 'IAM' : _brandLabel(key);
+    return Container(
+      width: size + 8,
+      height: size + 8,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: slug == null
+          ? Text(fallback, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900,
+              color: key == 'inwi' ? const Color(0xFF159B55) : const Color(0xFF2452A4)))
+          : SvgPicture.network(
+              'https://cdn.simpleicons.org/$slug/${colors[key] ?? '333333'}',
+              width: size,
+              height: size,
+              fit: BoxFit.contain,
+              placeholderBuilder: (_) => SizedBox(
+                width: size, height: size,
+                child: Center(child: Text(fallback.characters.first,
+                  style: TextStyle(fontWeight: FontWeight.w900, color: _rewardPalette(context).primary))),
+              ),
+            ),
     );
   }
 
@@ -3740,38 +3816,42 @@ class _TopUpPageState extends State<TopUpPage> {
   Widget _operatorCard(String key) {
     final selected = operator == key;
     final logo = key == 'orange' ? 'O' : key == 'inwi' ? 'inwi' : 'IAM';
-    return Expanded(child: InkWell(
+    return InkWell(
       onTap: loading ? null : () => setState(() => operator = key),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+      borderRadius: BorderRadius.circular(13),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(14),
+          color: selected ? brandBackgrounds[key] : Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(13),
           border: Border.all(
-            color: selected ? _rewardPalette(context).primary : _rewardPalette(context).outline,
+            color: selected ? brandColors[key]! : _rewardPalette(context).outline,
             width: selected ? 2 : 1,
           ),
         ),
-        child: Column(children: [
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            width: 58, height: 58,
-            decoration: BoxDecoration(color: brandBackgrounds[key], borderRadius: BorderRadius.circular(11)),
+            width: 34, height: 34,
+            decoration: BoxDecoration(color: brandBackgrounds[key], borderRadius: BorderRadius.circular(9)),
             alignment: Alignment.center,
-            child: Text(logo, style: TextStyle(
-              color: brandColors[key], fontSize: key == 'inwi' ? 17 : 22, fontWeight: FontWeight.w900)),
+            child: key == 'orange'
+                ? SvgPicture.network('https://cdn.simpleicons.org/orange/FF7900',
+                    width: 25, height: 25, fit: BoxFit.contain,
+                    placeholderBuilder: (_) => Text(logo, style: TextStyle(color: brandColors[key],
+                      fontWeight: FontWeight.w900, fontSize: 18)))
+                : Text(logo, style: TextStyle(color: brandColors[key],
+                    fontWeight: FontWeight.w900, fontSize: key == 'inwi' ? 11 : 13)),
           ),
-          const SizedBox(height: 8),
-          Text(operators[key]!, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          Text(operators[key]!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
           if (selected) ...[
-            const SizedBox(height: 5),
-            Text('مختارة', style: TextStyle(
-              color: _rewardPalette(context).success, fontSize: 10, fontWeight: FontWeight.w700)),
+            const SizedBox(width: 5),
+            Icon(Icons.check_circle_rounded, size: 16, color: brandColors[key]),
           ],
         ]),
       ),
-    ));
+    );
   }
 
   Widget _amountOption(int value) {
@@ -3820,11 +3900,19 @@ class _TopUpPageState extends State<TopUpPage> {
         body: ListView(padding: const EdgeInsets.all(16), children: [
           const Text('اختر شركة الاتصالات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
           const SizedBox(height: 12),
-          Row(children: [
-            _operatorCard('orange'), const SizedBox(width: 8),
-            _operatorCard('inwi'), const SizedBox(width: 8),
-            _operatorCard('maroc_telecom'),
-          ]),
+          SizedBox(
+            height: 58,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _operatorCard('orange'),
+                const SizedBox(width: 9),
+                _operatorCard('inwi'),
+                const SizedBox(width: 9),
+                _operatorCard('maroc_telecom'),
+              ],
+            ),
+          ),
           const SizedBox(height: 22),
           const Text('اختر مبلغ التعبئة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
           const SizedBox(height: 10),
