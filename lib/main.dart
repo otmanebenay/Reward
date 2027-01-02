@@ -1414,17 +1414,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
          SizedBox(width: 8),
         _homeRedeemTile(
           Icons.phone_android_rounded, 'تعبئة الهاتف', _openTopUp),
-         SizedBox(width: 8),
-        _homeRedeemTile(
-          Icons.sports_esports_outlined, 'شحن الألعاب', () => _openRewardStore('game_topup')),
       ]),
        SizedBox(height: 8),
       Row(children: [
         _homeRedeemTile(
-          Icons.subscriptions_outlined, 'الاشتراكات', () => _openRewardStore('subscription')),
+          Icons.sports_esports_outlined, 'شحن الألعاب', () => _openRewardStore('game_topup')),
          SizedBox(width: 8),
-        const Spacer(),
-        const Spacer(),
+        _homeRedeemTile(
+          Icons.subscriptions_outlined, 'الاشتراكات', () => _openRewardStore('subscription')),
       ]),
        SizedBox(height: 18),
     ]),
@@ -3375,7 +3372,7 @@ class _RewardStorePageState extends State<RewardStorePage> {
                                           borderRadius: BorderRadius.circular(10),
                                           child: imageUrl != null && imageUrl.isNotEmpty
                                               ? Image.network(imageUrl, width: 52, height: 52, fit: BoxFit.contain,
-                                                  errorBuilder: (_, __, ___) => _rewardImageFallback(context, title))
+                                                  errorBuilder: (_, __, ___) => _rewardImageFallback(context, title, size: 52))
                                               : SizedBox(width: 52, height: 52,
                                                   child: _rewardImageFallback(context, title)),
                                         ),
@@ -3497,12 +3494,12 @@ class _RewardStorePageState extends State<RewardStorePage> {
     return null;
   }
 
-  Widget _rewardImageFallback(BuildContext context, String title) {
+  Widget _rewardImageFallback(BuildContext context, String title, {double size = 82}) {
     final logoUrl = _brandLogoUrl(title);
     return Container(
-      width: 82,
-      height: 82,
-      padding: const EdgeInsets.all(14),
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(13),
