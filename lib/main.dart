@@ -1405,6 +1405,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ))),
       ]),
              SizedBox(height: 18),
+       // Six reward store categories are listed below.
        Text('استبدل مكافآتك',
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
        SizedBox(height: 10),
