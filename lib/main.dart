@@ -3278,168 +3278,199 @@ class _RewardStorePageState extends State<RewardStorePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(categoryTitle),
-      actions: [
-        IconButton(
-          tooltip: 'تحديث',
-          onPressed: loading || busy ? null : load,
-          icon: const Icon(Icons.refresh),
+  Widget build(BuildContext context) {
+    final palette = _rewardPalette(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(categoryTitle),
+          actions: [
+            IconButton(
+              tooltip: 'تحديث',
+              onPressed: loading || busy ? null : load,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
         ),
-      ],
-    ),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : error != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.cloud_off_outlined, size: 42),
-                      const SizedBox(height: 12),
-                      Text(error!, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: load,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('إعادة المحاولة'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : !storeOpen
-                ? const Center(
+        body: loading
+            ? const Center(child: CircularProgressIndicator())
+            : error != null
+                ? Center(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'المتجر أو هذا القسم متوقف حالياً. يرجى المحاولة لاحقاً.',
-                        textAlign: TextAlign.center,
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off_outlined, size: 42),
+                          const SizedBox(height: 12),
+                          Text(error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: load,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('إعادة المحاولة'),
+                          ),
+                        ],
                       ),
                     ),
                   )
-                : rewards.isEmpty
-                    ? Center(
+                : !storeOpen
+                    ? const Center(
                         child: Padding(
-                          padding: const EdgeInsets.all(28),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.card_giftcard_outlined,
-                                  size: 48, color: _rewardPalette(context).muted),
-                              const SizedBox(height: 12),
-                              const Text('لا توجد مكافآت متاحة حالياً',
-                                  style: TextStyle(fontWeight: FontWeight.w800)),
-                              const SizedBox(height: 6),
-                              Text(
-                                'ستظهر البطاقات والقسائم هنا عند إضافتها من لوحة الإدارة.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: _rewardPalette(context).muted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'المتجر أو هذا القسم متوقف حالياً. يرجى المحاولة لاحقاً.',
+                            textAlign: TextAlign.center,
                           ),
                         ),
                       )
                     : ListView(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(18, 22, 18, 28),
                         children: [
                           Text(
                             'اختر المكافأة التي تريد استبدال نقاطك بها.',
                             style: TextStyle(
-                              color: _rewardPalette(context).muted,
-                              fontSize: 13,
+                              color: palette.muted,
+                              fontSize: 14,
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          ...rewards.map((reward) {
-                            final stock = reward['stock_quantity'];
-                            final outOfStock = stock is num && stock <= 0;
-                            final points = (reward['points_cost'] as num?)?.toInt() ?? 0;
-                            final imageUrl = reward['image_url']?.toString();
-                            return Card(
-                              color: Theme.of(context).colorScheme.surface,
-                              elevation: 0,
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: imageUrl != null && imageUrl.isNotEmpty
-                                          ? Image.network(
-                                              imageUrl,
-                                              width: 82,
-                                              height: 82,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) => _rewardImageFallback(context),
-                                            )
-                                          : _rewardImageFallback(context),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            reward['title_ar']?.toString() ?? '',
-                                            style: const TextStyle(fontWeight: FontWeight.w800),
-                                          ),
-                                          if ((reward['description_ar']?.toString() ?? '').isNotEmpty) ...[
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              reward['description_ar'].toString(),
-                                              style: TextStyle(
-                                                color: _rewardPalette(context).muted,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            '$points نقطة',
-                                            style: TextStyle(
-                                              color: Theme.of(context).colorScheme.primary,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                          if (stock is num) ...[
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              outOfStock ? 'نفدت الكمية' : 'المتاح: ${stock.toInt()}',
-                                              style: TextStyle(
-                                                color: outOfStock
-                                                    ? Theme.of(context).colorScheme.error
-                                                    : _rewardPalette(context).muted,
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 8),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            child: FilledButton(
-                                              onPressed: busy || outOfStock ? null : () => redeem(reward),
-                                              child: Text(busy ? 'جارٍ التنفيذ...' : 'استبدال بالنقاط'),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                          const SizedBox(height: 18),
+                          if (rewards.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 36),
+                              child: Column(
+                                children: [
+                                  Icon(Icons.card_giftcard_outlined,
+                                      size: 48, color: palette.muted),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'لا توجد مكافآت متاحة حالياً',
+                                    style: TextStyle(fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'ستظهر المكافآت هنا عند إضافتها من لوحة الإدارة.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: palette.muted, fontSize: 12),
+                                  ),
+                                ],
                               ),
-                            );
-                          }),
+                            )
+                          else
+                            ...rewards.map((reward) {
+                              final stock = reward['stock_quantity'];
+                              final outOfStock = stock is num && stock <= 0;
+                              final points = (reward['points_cost'] as num?)?.toInt() ?? 0;
+                              final imageUrl = reward['image_url']?.toString();
+                              final description = reward['description_ar']?.toString().trim() ?? '';
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Card(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  elevation: 0,
+                                  margin: EdgeInsets.zero,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(13),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.center,
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(13),
+                                          child: imageUrl != null && imageUrl.isNotEmpty
+                                              ? Image.network(
+                                                  imageUrl,
+                                                  width: 116,
+                                                  height: 116,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      _rewardImageFallback(context),
+                                                )
+                                              : _rewardImageFallback(context),
+                                        ),
+                                        const SizedBox(width: 13),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                                            children: [
+                                              Text(
+                                                reward['title_ar']?.toString() ?? '',
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                              if (description.isNotEmpty) ...[
+                                                const SizedBox(height: 5),
+                                                Text(
+                                                  description,
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: palette.muted,
+                                                    fontSize: 12,
+                                                    height: 1.35,
+                                                  ),
+                                                ),
+                                              ],
+                                              const SizedBox(height: 10),
+                                              Text(
+                                                '$points نقطة',
+                                                style: TextStyle(
+                                                  color: palette.primary,
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                              if (stock is num) ...[
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  outOfStock ? 'نفدت الكمية' : 'المتاح: ${stock.toInt()}',
+                                                  style: TextStyle(
+                                                    color: outOfStock ? Theme.of(context).colorScheme.error : palette.muted,
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                              ],
+                                              const SizedBox(height: 10),
+                                              SizedBox(
+                                                height: 42,
+                                                child: FilledButton(
+                                                  onPressed: busy || outOfStock ? null : () => redeem(reward),
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor: palette.primary,
+                                                    foregroundColor: Colors.white,
+                                                    shape: const StadiumBorder(),
+                                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                                  ),
+                                                  child: Text(
+                                                    busy ? 'جارٍ التنفيذ...' : outOfStock ? 'غير متاح حالياً' : 'استبدال بالنقاط',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
                         ],
                       ),
-  );
+      ),
+    );
+  }
 
   Widget _rewardImageFallback(BuildContext context) => Container(
     width: 82,
