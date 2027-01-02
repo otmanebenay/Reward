@@ -3451,24 +3451,36 @@ class _RewardStorePageState extends State<RewardStorePage> {
   );
 }
 
+
 class TopUpPage extends StatefulWidget {
-   TopUpPage({super.key});
+  TopUpPage({super.key});
   @override
   State<TopUpPage> createState() => _TopUpPageState();
 }
+
 class _TopUpPageState extends State<TopUpPage> {
-  static final operators = {'maroc_telecom':'اتصالات المغرب','orange':'Orange','inwi':'inwi'};
-  static final amounts = [5,10,20,30,50,100];
+  static const operators = {'orange': 'Orange', 'inwi': 'inwi', 'maroc_telecom': 'IAM'};
+  static const amounts = [5, 10, 20, 50];
+  static const brandColors = {
+    'orange': Color(0xFFF47721), 'inwi': Color(0xFF159B55),
+    'maroc_telecom': Color(0xFF2452A4),
+  };
+  static const brandBackgrounds = {
+    'orange': Color(0xFFFFF0E5), 'inwi': Color(0xFFEAF8F0),
+    'maroc_telecom': Color(0xFFEAF0FF),
+  };
   final phone = TextEditingController();
-  String operator = 'maroc_telecom';
+  String operator = 'orange';
   int amount = 5;
   bool loading = false;
   List<dynamic> requests = [];
+
   @override
   void initState() { super.initState(); refresh(); }
   @override
   void dispose() { phone.dispose(); super.dispose(); }
   void msg(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
   Future<void> refresh() async {
     try {
       final userId = Supabase.instance.client.auth.currentUser?.id;
@@ -3479,12 +3491,15 @@ class _TopUpPageState extends State<TopUpPage> {
       if (mounted) setState(() => requests = rows);
     } catch (_) { if (mounted) msg('تعذر تحميل الطلبات.'); }
   }
+
   Future<void> submit() async {
     if (phone.text.trim().isEmpty) { msg('أدخل رقم الهاتف.'); return; }
     setState(() => loading = true);
     try {
       await Supabase.instance.client.rpc('create_topup_request', params: {
-        'p_operator':operator,'p_phone_number':phone.text.trim().replaceAll(' ', ''),'p_amount_mad':amount,
+        'p_operator': operator,
+        'p_phone_number': phone.text.trim().replaceAll(' ', ''),
+        'p_amount_mad': amount,
       });
       phone.clear();
       msg('تم إرسال الطلب وحجز نقاطه مؤقتاً في محفظتك.');
@@ -3493,6 +3508,7 @@ class _TopUpPageState extends State<TopUpPage> {
     catch (_) { msg('تعذر إرسال الطلب.'); }
     finally { if (mounted) setState(() => loading = false); }
   }
+
   String statusText(String s) {
     if (s == 'pending') return 'قيد المراجعة';
     if (s == 'processing') return 'قيد التنفيذ';
@@ -3501,6 +3517,7 @@ class _TopUpPageState extends State<TopUpPage> {
     if (s == 'cancelled') return 'ملغى';
     return s;
   }
+
   Future<void> cancelRequest(Map<String, dynamic> request) async {
     setState(() => loading = true);
     try {
@@ -3511,42 +3528,158 @@ class _TopUpPageState extends State<TopUpPage> {
     catch (_) { msg('تعذر إلغاء الطلب.'); }
     finally { if (mounted) setState(() => loading = false); }
   }
+
+  Widget _operatorCard(String key) {
+    final selected = operator == key;
+    final logo = key == 'orange' ? 'O' : key == 'inwi' ? 'inwi' : 'IAM';
+    return Expanded(child: InkWell(
+      onTap: loading ? null : () => setState(() => operator = key),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? _rewardPalette(context).primary : _rewardPalette(context).outline,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Column(children: [
+          Container(
+            width: 58, height: 58,
+            decoration: BoxDecoration(color: brandBackgrounds[key], borderRadius: BorderRadius.circular(11)),
+            alignment: Alignment.center,
+            child: Text(logo, style: TextStyle(
+              color: brandColors[key], fontSize: key == 'inwi' ? 17 : 22, fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(height: 8),
+          Text(operators[key]!, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          if (selected) ...[
+            const SizedBox(height: 5),
+            Text('مختارة', style: TextStyle(
+              color: _rewardPalette(context).success, fontSize: 10, fontWeight: FontWeight.w700)),
+          ],
+        ]),
+      ),
+    ));
+  }
+
+  Widget _amountOption(int value) {
+    final selected = amount == value;
+    final palette = _rewardPalette(context);
+    return InkWell(
+      onTap: loading ? null : () => setState(() => amount = value),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? palette.primary : palette.outline, width: selected ? 2 : 1),
+        ),
+        child: Row(children: [
+          Container(
+            width: 56, height: 56,
+            decoration: BoxDecoration(color: const Color(0xFFFFF0E5), borderRadius: BorderRadius.circular(11)),
+            alignment: Alignment.center,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text('$value', style: const TextStyle(color: Color(0xFFF47721), fontSize: 18, fontWeight: FontWeight.w900)),
+              const Text('DH', style: TextStyle(color: Color(0xFFF47721), fontSize: 10, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('تعبئة ${operators[operator]}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 3),
+            Text('${value * 100} نقطة', style: TextStyle(color: palette.primary, fontSize: 16, fontWeight: FontWeight.w900)),
+          ])),
+          Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+            color: selected ? palette.primary : palette.muted, size: 23),
+        ]),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title:  Text('طلب تعبئة الهاتف')), 
-    body: ListView(padding:  EdgeInsets.all(20), children: [
-      Card(color: Theme.of(context).colorScheme.surface, elevation: 0, child: Padding(padding:  EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-           Text('شركة الاتصالات'),
-          DropdownButtonFormField<String>(value:operator, items:operators.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
-            onChanged:loading?null:(v){if(v!=null)setState(()=>operator=v);}),
-           SizedBox(height:12),
-           Text('مبلغ التعبئة'),
-          DropdownButtonFormField<int>(value:amount, items:amounts.map((v)=>DropdownMenuItem(value:v,child:Text(v.toString()+' دراهم — '+(v*100).toString()+' نقطة'))).toList(),
-            onChanged:loading?null:(v){if(v!=null)setState(()=>amount=v);}),
-           SizedBox(height:12),
-          TextField(controller:phone,keyboardType:TextInputType.phone,decoration: InputDecoration(labelText:'رقم الهاتف',hintText:'06XXXXXXXX',border:OutlineInputBorder())),
-           SizedBox(height:12),
-          Text('التكلفة: '+(amount*100).toString()+' نقطة. الحد الأدنى للطلب 500 نقطة، ويُحجز الرصيد عند الإرسال ويُعاد عند الإلغاء أو الرفض.'),
-           SizedBox(height: 8),
-           Text('شروط الصرف: طلب واحد كل 48 ساعة، وتتم مراجعة الطلب خلال مدة تصل إلى 48 ساعة.', style: TextStyle(color: _rewardPalette(context).muted, fontSize: 12)),
-           SizedBox(height:14),
-          FilledButton(onPressed:loading?null:submit,child:loading? CircularProgressIndicator(): Text('إرسال الطلب')),
-        ]))),
-       SizedBox(height:20),
-       Text('طلباتي السابقة',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),
-      if(requests.isEmpty)  Text('لا توجد طلبات بعد.')
-      else ...requests.map((raw){
-        final r = Map<String, dynamic>.from(raw as Map);
-        final pending = r['status'] == 'pending';
-        return Card(color: Theme.of(context).colorScheme.surface,elevation:0,child:ListTile(
-          title:Text((operators[r['operator']]??r['operator']).toString()+' • '+r['amount_mad'].toString()+' دراهم'),
-          subtitle:Text(r['phone_number'].toString()+'\n'+statusText(r['status'].toString())),
-          trailing: pending ? TextButton(onPressed: loading ? null : () => cancelRequest(r), child:  Text('إلغاء الحجز')) : Text(r['points_reserved'].toString()+' نقطة'),
-        ));
-      }),
-    ]),
-  );
+  Widget build(BuildContext context) {
+    final palette = _rewardPalette(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('طلب تعبئة الهاتف')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('اختر شركة الاتصالات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          Row(children: [
+            _operatorCard('orange'), const SizedBox(width: 8),
+            _operatorCard('inwi'), const SizedBox(width: 8),
+            _operatorCard('maroc_telecom'),
+          ]),
+          const SizedBox(height: 22),
+          const Text('اختر مبلغ التعبئة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          ...amounts.map((v) => Padding(
+            padding: const EdgeInsets.only(bottom: 9), child: _amountOption(v))),
+          const SizedBox(height: 5),
+          TextField(controller: phone, keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'رقم الهاتف', hintText: '06XXXXXXXX',
+              border: OutlineInputBorder(), prefixIcon: Icon(Icons.phone_android_rounded))),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: palette.primary, borderRadius: BorderRadius.circular(16)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Text('الشركة', style: TextStyle(color: Colors.white)),
+                Text(operators[operator]!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+              ]),
+              const SizedBox(height: 9),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Text('المبلغ المختار', style: TextStyle(color: Colors.white)),
+                Text('$amount DH', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+              ]),
+              const SizedBox(height: 9),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Text('النقاط المطلوبة', style: TextStyle(color: Colors.white70)),
+                Text('${amount * 100} نقطة', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+              ]),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: loading ? null : submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white, foregroundColor: palette.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                child: loading
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('متابعة الاستبدال ←', style: TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          const Text('طلباتي السابقة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          if (requests.isEmpty) const Text('لا توجد طلبات بعد.')
+          else ...requests.map((raw) {
+            final r = Map<String, dynamic>.from(raw as Map);
+            final pending = r['status'] == 'pending';
+            return Card(
+              color: Theme.of(context).colorScheme.surface, elevation: 0,
+              child: ListTile(
+                title: Text('${operators[r['operator']] ?? r['operator']} • ${r['amount_mad']} دراهم'),
+                subtitle: Text('${r['phone_number']}\n${statusText(r['status'].toString())}'),
+                trailing: pending
+                  ? TextButton(onPressed: loading ? null : () => cancelRequest(r), child: const Text('إلغاء الحجز'))
+                  : Text('${r['points_reserved']} نقطة'),
+              ),
+            );
+          }),
+        ]),
+      ),
+    );
+  }
 }
 
 class AdminTopUpsPage extends StatefulWidget {
